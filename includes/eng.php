@@ -127,3 +127,9 @@ define('MONEYSPACE_ORDER_STATUS_COMPLETED', 'Completed');
 
 define('MONEYSPACE_FORM_FIELD_AUTO_CHECK_QR_RESULT_TIME', 'Set auto check QR Code Result time');
 define('MONEYSPACE_FORM_FIELD_SECONDS', 'Seconds');
+
+define('MONEYSPACE_DESCRIPTION_TMW', 'Pay with TrueMoney Wallet. Enter your registered TrueMoney Wallet phone number to receive an OTP and complete the payment.');
+define('MONEYSPACE_TYPE_PAYMENT_TMW', 'TrueMoney Wallet');
+define('MONEYSPACE_PAY_TMW', 'TrueMoney Wallet');
+define('MONEYSPACE_TMW_PHONE_LABEL', 'TrueMoney Wallet phone number');
+define('MONEYSPACE_TMW_NOTICE_PHONE_INVALID', 'Please enter a valid 10-digit TrueMoney Wallet phone number');

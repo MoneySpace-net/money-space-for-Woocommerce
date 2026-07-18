@@ -159,6 +159,82 @@ function moneyspace_set_req_message($ms_secret_id, $ms_secret_key, $body_post, $
     return $ms_body;
 }
 
+/**
+ * Resolve a TrueMoney Wallet (TMW) order's real payment status via the
+ * MoneySpace Direct Payment API v2 inquiry endpoint, and update the
+ * WooCommerce order accordingly. Shared by the return-URL handler
+ * (view/process-payment.php) and the submit-otp AJAX handler, since both
+ * need to confirm the actual bank-side outcome rather than assume success.
+ *
+ * @param \WC_Order $order
+ * @return array{status: string|null, raw: object|null}
+ */
+function moneyspace_tmw_resolve_status($order) {
+    if (!$order) {
+        return array('status' => null, 'raw' => null);
+    }
+
+    $order_id = $order->get_id();
+    $payment_gateways = WC_Payment_Gateways::instance()->payment_gateways();
+    $moneyspace_gw = $payment_gateways[MONEYSPACE_ID] ?? null;
+    $tmw_gw = $payment_gateways[MONEYSPACE_ID_TMW] ?? null;
+
+    if (!$moneyspace_gw || !$tmw_gw) {
+        return array('status' => null, 'raw' => null);
+    }
+
+    $ms_secret_id = $moneyspace_gw->settings['secret_id'] ?? '';
+    $ms_secret_key = $moneyspace_gw->settings['secret_key'] ?? '';
+    $order_select_tmw = $tmw_gw->settings['order_status_if_success'] ?? '';
+    $tmw_stock_setting = $tmw_gw->settings['ms_stock_setting'] ?? '';
+
+    $transaction_order_id = get_post_meta($order_id, 'MONEYSPACE_TRANSACTION_ORDERID', true);
+
+    $payload = function_exists('moneyspace_jwt_encode')
+        ? moneyspace_jwt_encode(array('secretId' => $ms_secret_id, 'orderId' => $transaction_order_id), $ms_secret_key)
+        : '';
+
+    $response = wp_remote_post(MONEYSPACE_API_URL_V2_INQUIRY, array(
+        'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
+        'method' => 'POST',
+        'timeout' => 120,
+        'body' => wp_json_encode(array('payload' => $payload)),
+    ));
+
+    if (is_wp_error($response)) {
+        return array('status' => null, 'raw' => null);
+    }
+
+    $status_obj = json_decode(wp_remote_retrieve_body($response));
+    $order_status = isset($status_obj->orderStatus) ? $status_obj->orderStatus : '';
+
+    if (in_array($order_status, array('PAY_SUCCESS', 'CAPTURED'), true)) {
+        $wc_status = empty($order_select_tmw) ? 'wc-processing' : $order_select_tmw;
+        $order->update_status($wc_status);
+        if ($tmw_stock_setting != 'Disable') {
+            wc_reduce_stock_levels($order_id);
+        }
+        update_post_meta($order_id, 'MONEYSPACE_PAYMENT_PAID', $status_obj->amount ?? '');
+        update_post_meta($order_id, 'MONEYSPACE_PAYMENT_STATUS', $order_status);
+        return array('status' => 'success', 'raw' => $status_obj);
+    }
+
+    if (in_array($order_status, array('PENDING', 'PENDING_CAPTURED'), true)) {
+        $order->update_status('wc-pending');
+        update_post_meta($order_id, 'MONEYSPACE_PAYMENT_STATUS', $order_status);
+        return array('status' => 'pending', 'raw' => $status_obj);
+    }
+
+    if ($order_status === 'CANCELED') {
+        $order->update_status('wc-cancelled');
+        return array('status' => 'cancelled', 'raw' => $status_obj);
+    }
+
+    $order->add_order_note('MoneySpace TMW payment declined. Status: "' . $order_status . '"');
+    $order->update_status('wc-failed');
+    return array('status' => 'failed', 'raw' => $status_obj);
+}
+
 function moneyspace_array_select_keys(array $select_keys, array $array_source) {
     $result = array();
     foreach ($array_source as $key => $value) {

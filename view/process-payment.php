@@ -55,7 +55,32 @@ if ($moneyspace_order && $moneyspace_pid) {
     $moneyspace_transaction_orderid = get_post_meta($moneyspace_order_id, 'MONEYSPACE_TRANSACTION_ORDERID', true);
     $moneyspace_payment_type = get_post_meta($moneyspace_order_id, 'MONEYSPACE_PAYMENT_TYPE', true);
     $moneyspace_order_amount = $moneyspace_order ? $moneyspace_order->get_total() : 0;
-    
+
+    // TMW's whole flow (create/options/do-payment/OTP) is driven from the receipt page
+    // (woocommerce_receipt_moneyspace_tmw); by the time the customer reaches this
+    // return URL the order status has already been resolved via the OTP submit AJAX
+    // handler. Re-resolve here too as a safety net (e.g. the customer navigated back).
+    if ($moneyspace_payment_type === 'Tmw') {
+        $moneyspace_tmw_result = function_exists('moneyspace_tmw_resolve_status')
+            ? moneyspace_tmw_resolve_status($moneyspace_order)
+            : array('status' => null);
+
+        if ($moneyspace_tmw_result['status'] === 'success') {
+            WC()->cart->empty_cart();
+            wp_safe_redirect(esc_url_raw($moneyspace_order->get_checkout_order_received_url()));
+            exit;
+        } else if ($moneyspace_tmw_result['status'] === 'pending') {
+            wp_safe_redirect(esc_url_raw($moneyspace_order->get_checkout_order_received_url()));
+            exit;
+        } else if ($moneyspace_tmw_result['status'] === 'cancelled') {
+            wp_safe_redirect(esc_url_raw($moneyspace_order->get_cancel_order_url()));
+            exit;
+        } else {
+            wp_safe_redirect(esc_url_raw($moneyspace_order->get_checkout_order_received_url()));
+            exit;
+        }
+    }
+
     $moneyspace_check_orderid = wp_remote_post(MONEYSPACE_API_URL_CHECK, array(
         'method' => 'POST',
         'timeout' => 120,

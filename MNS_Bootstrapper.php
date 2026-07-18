@@ -9,6 +9,7 @@ if ( ! defined( 'MONEYSPACE_PLUGIN_FILE' ) ) {
 define('MONEYSPACE_ID', 'moneyspace');
 define('MONEYSPACE_ID_QRPROM', 'moneyspace_qrprom');
 define('MONEYSPACE_ID_INSTALLMENT', 'moneyspace_installment');
+define('MONEYSPACE_ID_TMW', 'moneyspace_tmw');
 define('MONEYSPACE_TITLE', 'Money Space');
 define('MONEYSPACE_API_ENDPOINT', 'https://a.moneyspace.net');
 define('MONEYSPACE_STATIC_URL_ENDPOINT', 'https://a.moneyspace.net/static'); //'http://127.0.0.1:8000/static');
@@ -20,9 +21,24 @@ define('MONEYSPACE_API_URL_GETPAY', MONEYSPACE_API_ENDPOINT . '/Getpay');
 define('MONEYSPACE_API_URL_PAY', MONEYSPACE_API_ENDPOINT . '/Pay');
 define('MONEYSPACE_API_URL_V2_CREATE_PAYMENT', 'https://www.moneyspace.net/merchantapi/v2/createpayment/obj');
 define('MONEYSPACE_API_URL_CREATE_INSTALLMENT', 'https://a.moneyspace.net/payment/Createinstallment/');
+
+// Direct Payment API v2 (JWT-based) - TrueMoney Wallet (TMW)
+// Note: the "/tmw" suffixed paths shown in the MoneySpace docs UI (e.g. .../create/tmw)
+// are documentation-navigation artifacts only - the docs site's own JS rewrites them
+// back to the generic path after render. The real HTTP endpoints are unsuffixed and
+// shared with the Cards flow; bankProvider/payType in the request body select TMW.
+define('MONEYSPACE_API_V2_ENDPOINT', 'https://www.moneyspace.net');
+define('MONEYSPACE_API_URL_V2_DIRECT_CREATE_TMW', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/payment/create');
+define('MONEYSPACE_API_URL_V2_DIRECT_OPTIONS_TMW', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/payment/options');
+define('MONEYSPACE_API_URL_V2_DIRECT_DO_PAYMENT_TMW', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/payment/do-payment');
+define('MONEYSPACE_API_URL_V2_EWALLET_RESEND_OTP', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/e-wallet/resend-otp');
+define('MONEYSPACE_API_URL_V2_EWALLET_SUBMIT_OTP', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/e-wallet/submit-otp');
+define('MONEYSPACE_API_URL_V2_INQUIRY', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/payment/inquiry');
+define('MONEYSPACE_API_URL_V2_VOID_TMW', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/payment/void');
 define('MONEYSPACE_LOGO', MONEYSPACE_STATIC_URL_ENDPOINT . '/img/type/Master_VISA_JCB_UNION_180.png');
 define('MONEYSPACE_LOGO_QR', MONEYSPACE_STATIC_URL_ENDPOINT. '/img/type/QRCode_160.png');
 define('MONEYSPACE_LOGO_INSTALLMENT', MONEYSPACE_STATIC_URL_ENDPOINT . '/img/type/Installment_220.png');
+define('MONEYSPACE_LOGO_TMW', plugins_url( "includes/images/moneyspace-tmw-logo.svg", __FILE__ ) );
 define('MONEYSPACE_PAYMENT_FORM_CSS', plugins_url( "includes/css/moneyspace.css", __FILE__ ) );
 define('MONEYSPACE_METHOD_TITLE', 'Money Space for WooCommerce');
 // define('MONEYSPACE_TIME_ZONE', "Asia/Bangkok");
@@ -35,6 +51,7 @@ define("MONEYSPACE_ROOT_URL", plugin_dir_url(__FILE__));
 define("MONEYSPACE_PAYMENT_TYPE_CARD", "card");
 define("MONEYSPACE_PAYMENT_TYPE_QR", "qrnone");
 define("MONEYSPACE_PAYMENT_TYPE_INSTALLMENT", "installment");
+define("MONEYSPACE_PAYMENT_TYPE_TMW", "tmw");
 
 if (get_locale() == 'th') {
     include_once "includes/th.php";

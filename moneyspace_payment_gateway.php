@@ -29,6 +29,7 @@ use MoneySpace\MNS_CheckPayment;
 use MoneySpace\Payments\MoneySpace_CreditCard;
 use MoneySpace\Payments\MoneySpace_QRCode;
 use MoneySpace\Payments\MoneySpace_CreditCard_Installment;
+use MoneySpace\Payments\MoneySpace_TMW;
 use Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry;
 
 MoneySpacePayment::Import('MNS_Bootstrapper.php');
@@ -70,7 +71,8 @@ class MoneySpacePayment {
         MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway.php');
         MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway_QrProm.php');
         MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway_installment.php');
-        
+        MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway_TMW.php');
+
         // load the base class
         MoneySpacePayment::Import('includes/MNS_Router_Utility.class.php');
 
@@ -85,6 +87,7 @@ class MoneySpacePayment {
         $gateways[] = 'MoneySpace\Payments\MNS_Payment_Gateway';
         $gateways[] = 'MoneySpace\Payments\MNS_Payment_Gateway_QR';
         $gateways[] = 'MoneySpace\Payments\MNS_Payment_Gateway_INSTALLMENT';
+        $gateways[] = 'MoneySpace\Payments\MNS_Payment_Gateway_TMW';
         $gateways[] = 'MoneySpace\Payments\MNS_Payment_Gateway_Test';
         return $gateways;
     }
@@ -114,6 +117,7 @@ class MoneySpacePayment {
             MoneySpacePayment::Import('router/check-payment.php');
             MoneySpacePayment::Import('includes/helper.php');
             MoneySpacePayment::Import('includes/ms_log.php');
+            MoneySpacePayment::Import('includes/jwt.php');
 
             add_action('init', array(MNS_Router_Utility::class, 'init'), -100, 0);
             add_action(MNS_Router_Utility::MONEYSPACE_PLUGIN_INIT_HOOK, array(MNS_Router_Page::class, 'init'), 0, 0);
@@ -184,13 +188,15 @@ class MoneySpacePayment {
 			MoneySpacePayment::Import('includes/blocks/moneyspace-creditcard.php');
             MoneySpacePayment::Import('includes/blocks/moneyspace-qrcode.php');
             MoneySpacePayment::Import('includes/blocks/moneyspace-creditcard-installment.php');
-            
+            MoneySpacePayment::Import('includes/blocks/moneyspace-tmw.php');
+
 			add_action(
 				'woocommerce_blocks_payment_method_type_registration',
 				function(PaymentMethodRegistry $payment_method_registry ) {
 					$payment_method_registry->register( new MoneySpace_CreditCard() );
                     $payment_method_registry->register( new MoneySpace_QRCode() );
                     $payment_method_registry->register( new MoneySpace_CreditCard_Installment() );
+                    $payment_method_registry->register( new MoneySpace_TMW() );
 				}
 			);
 		}

@@ -125,3 +125,9 @@ define('MONEYSPACE_ORDER_STATUS_COMPLETED', 'ชำระเงินเรี�
 
 define('MONEYSPACE_FORM_FIELD_AUTO_CHECK_QR_RESULT_TIME', 'ตั้งค่าเวลาเช็คผล QR Code อัตโนมัติ');
 define('MONEYSPACE_FORM_FIELD_SECONDS', 'วินาที');
+
+define('MONEYSPACE_DESCRIPTION_TMW', 'ชำระเงินผ่าน ทรูมันนี่ วอลเล็ท กรอกหมายเลขโทรศัพท์ที่ผูกกับทรูมันนี่ วอลเล็ท เพื่อรับ OTP และทำรายการชำระเงิน');
+define('MONEYSPACE_TYPE_PAYMENT_TMW', 'ทรูมันนี่ วอลเล็ท');
+define('MONEYSPACE_PAY_TMW', 'ทรูมันนี่ วอลเล็ท');
+define('MONEYSPACE_TMW_PHONE_LABEL', 'หมายเลขโทรศัพท์ทรูมันนี่ วอลเล็ท');
+define('MONEYSPACE_TMW_NOTICE_PHONE_INVALID', 'กรุณากรอกหมายเลขโทรศัพท์ทรูมันนี่ วอลเล็ท ให้ถูกต้อง (10 หลัก)');
