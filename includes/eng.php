@@ -94,27 +94,11 @@ define('MONEYSPACE_INS_MESSAGE_WARNING', 'The amount of balance must be 3,000.01
 define('MONEYSPACE_ADMIN_SETTING_CC_DESC', 'Description Credit Card Pay');
 define('MONEYSPACE_ADMIN_SETTING_STATUS_AFTER_PAY', "Status After Pay <br> 'Pending payment', <br>'Processing', <br>'On hold', <br>'Completed', <br>'Cancelled', <br>'Refunded', <br>'Failed'");
 
-define('MONEYSPACE_CC_NAME', 'Card Holder');
-define('MONEYSPACE_CC_NO', 'Card Number');
-define('MONEYSPACE_CC_EXP', 'Exp Date');
-define('MONEYSPACE_CC_EXP_MONTH', 'Exp Month');
-define('MONEYSPACE_CC_EXP_YEAR', 'Exp Year');
-define('MONEYSPACE_CC_CVV', 'CVV');
-define('MONEYSPACE_CC_REMEMBER', 'Save my card details securely for future payment');
-
 define('MONEYSPACE_MONTH', 'Month');
 define('MONEYSPACE_YEAR', 'Year');
 define('MONEYSPACE_BAHT', 'Baht');
 define('MONEYSPACE_INS', 'Installments');
 
-
-define('MONEYSPACE_CC_WARN_CC_NO_1', 'Please fill in Card Number');
-define('MONEYSPACE_CC_WARN_CC_NO_2', 'Please check your Card Number');
-define('MONEYSPACE_CC_WARN_CC_NAME', 'Please fill in Card Holder');
-define('MONEYSPACE_CC_WARN_CC_EXP_MONTH', 'Please fill in Exp Month');
-define('MONEYSPACE_CC_WARN_CC_EXP_YEAR', 'Please fill in Card Exp Year');
-define('MONEYSPACE_CC_WARN_CVV_1', 'Please fill in CVV');
-define('MONEYSPACE_CC_WARN_CVV_2', 'Please check CVV');
 
 define('MONEYSPACE_CC_INS_TITLE', 'Credit Card Bank for installment');
 define('MONEYSPACE_CC_INS_MONTH', 'Select month for installment');
@@ -133,3 +117,9 @@ define('MONEYSPACE_TYPE_PAYMENT_TMW', 'TrueMoney Wallet');
 define('MONEYSPACE_PAY_TMW', 'TrueMoney Wallet');
 define('MONEYSPACE_TMW_PHONE_LABEL', 'TrueMoney Wallet phone number');
 define('MONEYSPACE_TMW_NOTICE_PHONE_INVALID', 'Please enter a valid 10-digit TrueMoney Wallet phone number');
+
+define('MONEYSPACE_GLOBAL_SETTINGS_DESC', 'Your Secret ID and Secret Key are shared by every MoneySpace payment method below (Card, QR PromptPay, Monthly Installments, TrueMoney Wallet) - configure them once here.');
+define('MONEYSPACE_GLOBAL_SECRET_SHARED_DESC', 'Shared across all MoneySpace payment methods.');
+define('MONEYSPACE_GLOBAL_SETTINGS_LINK_NOTICE', 'Secret ID and Secret Key have moved to a shared %1$sMoneySpace settings%2$s tab, used by every MoneySpace payment method.');
+define('MONEYSPACE_GLOBAL_TEST_MODE_LABEL', 'Enable test mode');
+define('MONEYSPACE_GLOBAL_TEST_MODE_DESC', 'Use the MoneySpace sandbox environment. Currently only applies to TrueMoney Wallet - Card, QR PromptPay, and Monthly Installments always use production.');

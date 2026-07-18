@@ -94,25 +94,10 @@ define('MONEYSPACE_INS_MESSAGE_WARNING', 'จำนวนยอดเงิน�
 define('MONEYSPACE_ADMIN_SETTING_CC_DESC', 'รายละเอียดการจ่ายเครดิตการ์ด');
 define('MONEYSPACE_ADMIN_SETTING_STATUS_AFTER_PAY', "สถานะหลังชำระเงิน <br>'Pending payment', <br>'Processing', <br>'On hold', <br>'Completed', <br>'Cancelled', <br>'Refunded', <br>'Failed'");
 
-define('MONEYSPACE_CC_NAME', 'ชื่อผู้ถือบัตร');
-define('MONEYSPACE_CC_NO', 'หมายเลขบัตรเครดิต');
-define('MONEYSPACE_CC_EXP', 'วันหมดอายุ');
-define('MONEYSPACE_CC_EXP_MONTH', 'เดือนหมดอายุ');
-define('MONEYSPACE_CC_EXP_YEAR', 'ปีหมดอายุ');
-define('MONEYSPACE_CC_CVV', 'รหัสป้องกัน');
-define('MONEYSPACE_CC_REMEMBER', 'บันทึกข้อมูลบัตรสำหรับการสั่งซื้อรอบถัดไป');
 define('MONEYSPACE_MONTH', 'เดือน');
 define('MONEYSPACE_YEAR', 'ปี');
 define('MONEYSPACE_BAHT', 'บาท');
 define('MONEYSPACE_INS', 'ผ่อน');
-
-define('MONEYSPACE_CC_WARN_CC_NO_1', 'กรุณากรอกหมายเลขบัตรเครดิต');
-define('MONEYSPACE_CC_WARN_CC_NO_2', 'กรุณาตรวจสอบเลขบัตรเครดิต');
-define('MONEYSPACE_CC_WARN_CC_NAME', 'กรุณากรอกชื่อผู้ถือบัตร');
-define('MONEYSPACE_CC_WARN_CC_EXP_MONTH', 'กรุณากรอกเดือนหมดอายุ');
-define('MONEYSPACE_CC_WARN_CC_EXP_YEAR', 'กรุณากรอกปีหมดอายุ');
-define('MONEYSPACE_CC_WARN_CVV_1', 'กรุณากรอกรหัสป้องกัน');
-define('MONEYSPACE_CC_WARN_CVV_2', 'กรุณาตรวจสอบรหัสป้องกัน');
 
 define('MONEYSPACE_CC_INS_TITLE', 'เลือกการผ่อนชำระ');
 define('MONEYSPACE_CC_INS_MONTH', 'จำนวนเดือนผ่อนชำระ');
@@ -131,3 +116,9 @@ define('MONEYSPACE_TYPE_PAYMENT_TMW', 'ทรูมันนี่ วอลเ�
 define('MONEYSPACE_PAY_TMW', 'ทรูมันนี่ วอลเล็ท');
 define('MONEYSPACE_TMW_PHONE_LABEL', 'หมายเลขโทรศัพท์ทรูมันนี่ วอลเล็ท');
 define('MONEYSPACE_TMW_NOTICE_PHONE_INVALID', 'กรุณากรอกหมายเลขโทรศัพท์ทรูมันนี่ วอลเล็ท ให้ถูกต้อง (10 หลัก)');
+
+define('MONEYSPACE_GLOBAL_SETTINGS_DESC', 'Secret ID และ Secret Key ของท่านใช้ร่วมกันสำหรับทุกช่องทางการชำระเงินของ MoneySpace (บัตรเครดิต, QR PromptPay, ผ่อนชำระรายเดือน, ทรูมันนี่ วอลเล็ท) กรุณาตั้งค่าที่นี่เพียงครั้งเดียว');
+define('MONEYSPACE_GLOBAL_SECRET_SHARED_DESC', 'ใช้ร่วมกันสำหรับทุกช่องทางการชำระเงินของ MoneySpace');
+define('MONEYSPACE_GLOBAL_SETTINGS_LINK_NOTICE', 'Secret ID และ Secret Key ได้ย้ายไปยังแท็บ %1$sตั้งค่า MoneySpace%2$s ที่ใช้ร่วมกันสำหรับทุกช่องทางการชำระเงิน');
+define('MONEYSPACE_GLOBAL_TEST_MODE_LABEL', 'เปิดใช้งานโหมดทดสอบ');
+define('MONEYSPACE_GLOBAL_TEST_MODE_DESC', 'ใช้งานสภาพแวดล้อมทดสอบ (sandbox) ของ MoneySpace ปัจจุบันมีผลเฉพาะทรูมันนี่ วอลเล็ทเท่านั้น บัตรเครดิต, QR PromptPay และผ่อนชำระรายเดือน จะใช้งานระบบจริงเสมอ');

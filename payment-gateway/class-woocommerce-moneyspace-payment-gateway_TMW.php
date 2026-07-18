@@ -23,6 +23,8 @@ use MoneySpace\Mslogs;
  */
 class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
 
+    use MNS_Payment_Gateway_Common;
+
     public $domain;
     public $instructions;
     private $logger;
@@ -52,6 +54,11 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         add_action('wp_ajax_nopriv_moneyspace_tmw_submit_otp', array($this, 'ajax_submit_otp'));
         add_action('wp_ajax_moneyspace_tmw_resend_otp', array($this, 'ajax_resend_otp'));
         add_action('wp_ajax_nopriv_moneyspace_tmw_resend_otp', array($this, 'ajax_resend_otp'));
+
+        // Clean up dangling MoneySpace-side transactions when an order is
+        // cancelled before the customer finishes the OTP step - covers both
+        // manual cancellation and WooCommerce's pending-order auto-cancel.
+        add_action('woocommerce_order_status_cancelled', array($this, 'maybe_void_on_cancel'));
     }
 
     public function init_form_fields() {
@@ -72,6 +79,14 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
                 'description' => __('This controls the title which the user sees during checkout.', 'money-space'),
                 'default' => defined('MONEYSPACE_PAY_TMW') ? MONEYSPACE_PAY_TMW : 'TrueMoney Wallet',
                 'desc_tip' => true,
+            ),
+            'moneyspace_global_settings_link' => array(
+                'title' => sprintf(
+                    MONEYSPACE_GLOBAL_SETTINGS_LINK_NOTICE,
+                    '<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=moneyspace' ) ) . '">',
+                    '</a>'
+                ),
+                'type' => 'title'
             ),
             'order_status_if_success' => array(
                 'title' => MONEYSPACE_FORM_FIELD_SET_ORDER_STATUS,
@@ -104,12 +119,6 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
                 'options' => ["Disable" => MONEYSPACE_STOCKSETTING_DISABLE, "Enable" => MONEYSPACE_STOCKSETTING_ENABLE]
             ),
         );
-    }
-
-    public function thankyou_page() {
-        if ($this->instructions) {
-            echo wp_kses_post(wpautop(wptexturize($this->instructions)));
-        }
     }
 
     public function payment_fields() {
@@ -203,9 +212,8 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         $fee_opt = $payment_gateway->settings['fee_setting'];
         $ms_fee_type = ($fee_opt === 'customer') ? 'EXCLUDE' : 'INCLUDE';
 
-        $moneyspace_gw = $payment_gateways->payment_gateways()[MONEYSPACE_ID];
-        $ms_secret_id = $moneyspace_gw->settings['secret_id'];
-        $ms_secret_key = $moneyspace_gw->settings['secret_key'];
+        $ms_secret_id = moneyspace_get_secret_id();
+        $ms_secret_key = moneyspace_get_secret_key();
         $ms_time = gmdate("YmdHis");
 
         $order = wc_get_order($order_id);
@@ -267,7 +275,7 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
 
         $payload = moneyspace_jwt_encode($claims, $ms_secret_key);
 
-        $create_response = wp_remote_post(MONEYSPACE_API_URL_V2_DIRECT_CREATE_TMW, array(
+        $create_response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_CREATE), array(
             'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
             'method' => 'POST',
             'timeout' => 120,
@@ -297,7 +305,7 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         update_post_meta($order_id, 'MONEYSPACE_TMW_TOKEN', $token);
 
         // Fetch payment options for logging / future channel validation (per documented flow).
-        $options_response = wp_remote_post(MONEYSPACE_API_URL_V2_DIRECT_OPTIONS_TMW, array(
+        $options_response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_OPTIONS), array(
             'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
             'method' => 'POST',
             'timeout' => 120,
@@ -308,7 +316,7 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             (new Mslogs())->insert(wp_remote_retrieve_body($options_response), 5, 'Get Payment Options TMW', gmdate("Y-m-d H:i:s"), $ms_order_id);
         }
 
-        $do_payment_response = wp_remote_post(MONEYSPACE_API_URL_V2_DIRECT_DO_PAYMENT_TMW, array(
+        $do_payment_response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_DO_PAYMENT), array(
             'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
             'method' => 'POST',
             'timeout' => 120,
@@ -516,7 +524,7 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             wp_send_json_error(array('message' => __('Payment session expired. Please try again.', 'money-space')));
         }
 
-        $response = wp_remote_post(MONEYSPACE_API_URL_V2_EWALLET_SUBMIT_OTP, array(
+        $response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_SUBMIT_OTP), array(
             'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
             'method' => 'POST',
             'timeout' => 120,
@@ -568,7 +576,7 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             wp_send_json_error(array('message' => __('Payment session expired. Please try again.', 'money-space')));
         }
 
-        $response = wp_remote_post(MONEYSPACE_API_URL_V2_EWALLET_RESEND_OTP, array(
+        $response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_RESEND_OTP), array(
             'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
             'method' => 'POST',
             'timeout' => 120,
@@ -592,10 +600,20 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         wp_send_json_error(array('message' => $message));
     }
 
-    protected function _process_external_payment($order) {
-        return array(
-            'result' => 'success',
-            'redirect' => $order->get_checkout_payment_url(true)
-        );
+    /**
+     * Fired on woocommerce_order_status_cancelled. Voids the MoneySpace-side
+     * transaction if this order was paid via TMW and never completed, so it
+     * doesn't linger as a dangling pending transaction on their end.
+     */
+    public function maybe_void_on_cancel($order_id) {
+        $order = wc_get_order($order_id);
+        if (!$order || $order->get_payment_method() !== $this->id) {
+            return;
+        }
+
+        if (function_exists('moneyspace_tmw_void_transaction')) {
+            moneyspace_tmw_void_transaction($order);
+        }
     }
+
 }

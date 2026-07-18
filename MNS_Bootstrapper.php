@@ -27,14 +27,19 @@ define('MONEYSPACE_API_URL_CREATE_INSTALLMENT', 'https://a.moneyspace.net/paymen
 // are documentation-navigation artifacts only - the docs site's own JS rewrites them
 // back to the generic path after render. The real HTTP endpoints are unsuffixed and
 // shared with the Cards flow; bankProvider/payType in the request body select TMW.
+//
+// Paths are kept separate from the host so moneyspace_api_v2_url() (includes/helper.php)
+// can switch between production and sandbox at request time based on the "Test mode"
+// setting, rather than being fixed at bootstrap.
 define('MONEYSPACE_API_V2_ENDPOINT', 'https://www.moneyspace.net');
-define('MONEYSPACE_API_URL_V2_DIRECT_CREATE_TMW', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/payment/create');
-define('MONEYSPACE_API_URL_V2_DIRECT_OPTIONS_TMW', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/payment/options');
-define('MONEYSPACE_API_URL_V2_DIRECT_DO_PAYMENT_TMW', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/payment/do-payment');
-define('MONEYSPACE_API_URL_V2_EWALLET_RESEND_OTP', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/e-wallet/resend-otp');
-define('MONEYSPACE_API_URL_V2_EWALLET_SUBMIT_OTP', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/e-wallet/submit-otp');
-define('MONEYSPACE_API_URL_V2_INQUIRY', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/payment/inquiry');
-define('MONEYSPACE_API_URL_V2_VOID_TMW', MONEYSPACE_API_V2_ENDPOINT . '/merchantapi/v2/api/payment/void');
+define('MONEYSPACE_API_V2_ENDPOINT_SANDBOX', 'https://stage.moneysp.net');
+define('MONEYSPACE_API_V2_PATH_CREATE', '/merchantapi/v2/api/payment/create');
+define('MONEYSPACE_API_V2_PATH_OPTIONS', '/merchantapi/v2/api/payment/options');
+define('MONEYSPACE_API_V2_PATH_DO_PAYMENT', '/merchantapi/v2/api/payment/do-payment');
+define('MONEYSPACE_API_V2_PATH_RESEND_OTP', '/merchantapi/v2/api/e-wallet/resend-otp');
+define('MONEYSPACE_API_V2_PATH_SUBMIT_OTP', '/merchantapi/v2/api/e-wallet/submit-otp');
+define('MONEYSPACE_API_V2_PATH_INQUIRY', '/merchantapi/v2/api/payment/inquiry');
+define('MONEYSPACE_API_V2_PATH_VOID', '/merchantapi/v2/api/payment/void');
 define('MONEYSPACE_LOGO', MONEYSPACE_STATIC_URL_ENDPOINT . '/img/type/Master_VISA_JCB_UNION_180.png');
 define('MONEYSPACE_LOGO_QR', MONEYSPACE_STATIC_URL_ENDPOINT. '/img/type/QRCode_160.png');
 define('MONEYSPACE_LOGO_INSTALLMENT', MONEYSPACE_STATIC_URL_ENDPOINT . '/img/type/Installment_220.png');

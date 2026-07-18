@@ -4,7 +4,7 @@
  * Plugin Name:       Money Space
  * Plugin URI:        https://github.com/MoneySpace-net/money-space-for-Woocommerce/releases
  * Description:       Would you like to provide a streamlined and secure checkout experience for your customer? Every business does. Payment process is vital to the success eCommerce businesses. While WooCommerce merchants maximize their online products, we can help you take care of  payments and deliver a better overall customer experience for your online customers. By integrating your Magento website to your MoneySpace Payment Gateway account, your customer can pay for their products securely through credit card online. MoneySpace also supports up to 27 foreign currencies and Alipay/ WechatPay payments so you can begin receiving payment and expand your customer base worldwide. MoneySpace is PCI DSS certified and had been approved by Bank of Thailand as a payment method. To get to know more about MoneySpace payment gateway, visit our website at https://www.moneyspace.net
- * Version:           3.1.3
+ * Version:           3.2.0
  * Author:            Money Space
  * Author URI:        https://moneyspace.net
  * Text Domain:       money-space
@@ -30,6 +30,7 @@ use MoneySpace\Payments\MoneySpace_CreditCard;
 use MoneySpace\Payments\MoneySpace_QRCode;
 use MoneySpace\Payments\MoneySpace_CreditCard_Installment;
 use MoneySpace\Payments\MoneySpace_TMW;
+use MoneySpace\MNS_Global_Settings;
 use Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry;
 
 MoneySpacePayment::Import('MNS_Bootstrapper.php');
@@ -68,10 +69,16 @@ class MoneySpacePayment {
 
     public function load_MS_Payment_Gateway() {
         add_filter('woocommerce_payment_gateways', array($this, 'add_MS_Payemnt_Gateway'));
+        // Trait must load before any gateway class that `use`s it.
+        MoneySpacePayment::Import('payment-gateway/MNS_Payment_Gateway_Common.trait.php');
         MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway.php');
         MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway_QrProm.php');
         MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway_installment.php');
         MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway_TMW.php');
+
+        MoneySpacePayment::Import('includes/helper.php');
+        MoneySpacePayment::Import('includes/MNS_Global_Settings.class.php');
+        MNS_Global_Settings::init();
 
         // load the base class
         MoneySpacePayment::Import('includes/MNS_Router_Utility.class.php');

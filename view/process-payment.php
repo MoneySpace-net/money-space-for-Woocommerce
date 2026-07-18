@@ -39,8 +39,8 @@ if ($moneyspace_order && $moneyspace_pid) {
 
     $moneyspace_gateways = WC()->payment_gateways->get_available_payment_gateways();
 
-    $moneyspace_secret_id = $moneyspace_payment_gateway->settings['secret_id'] ?? '';
-    $moneyspace_secret_key = $moneyspace_payment_gateway->settings['secret_key'] ?? '';
+    $moneyspace_secret_id = moneyspace_get_secret_id();
+    $moneyspace_secret_key = moneyspace_get_secret_key();
     $moneyspace_stock_setting = $moneyspace_payment_gateway->settings['ms_stock_setting'] ?? '';
 
     $moneyspace_order_select = $moneyspace_payment_gateway->settings['order_status_if_success'] ?? '';

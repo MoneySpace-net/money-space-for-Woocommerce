@@ -15,6 +15,8 @@ use Exception;
  */
 class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
 
+    use MNS_Payment_Gateway_Common;
+
     public $domain;
     public $instructions;
     private $logger;
@@ -90,6 +92,14 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
                 'description' => __('This controls the title which the user sees during checkout.', 'money-space'),
                 'default' => MONEYSPACE_PAY_INS,
                 'desc_tip' => true,
+            ),
+            'moneyspace_global_settings_link' => array(
+                'title' => sprintf(
+                    MONEYSPACE_GLOBAL_SETTINGS_LINK_NOTICE,
+                    '<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=moneyspace' ) ) . '">',
+                    '</a>'
+                ),
+                'type' => 'title'
             ),
             'order_status_if_success' => array(
                 'title' => MONEYSPACE_FORM_FIELD_SET_ORDER_STATUS,
@@ -173,13 +183,6 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
                 'default' => 'yes'
             ),
         );
-    }
-
-    public function thankyou_page()
-    {
-        if ($this->instructions) {
-            echo wp_kses_post(wpautop(wptexturize($this->instructions)));
-        }
     }
 
     public function payment_fields()
@@ -547,9 +550,8 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
         $ms_fee = ($fee_opt === 'customer') ? ('ex'.'clude') : ('inc'.'lude');
         $agreement_setting = $payment_gateway->settings['agreement_setting']; 
 
-        $moneyspace_gw = $payment_gateways->payment_gateways()[MONEYSPACE_ID];
-        $ms_secret_id = $moneyspace_gw->settings['secret_id'];
-        $ms_secret_key = $moneyspace_gw->settings['secret_key'];
+        $ms_secret_id = moneyspace_get_secret_id();
+        $ms_secret_key = moneyspace_get_secret_key();
         $ms_time = gmdate("YmdHis");
         $order = wc_get_order($order_id);
         $items = $order->get_items();
@@ -713,15 +715,4 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
     public function getTime() {
         return gmdate("YmdHis");
     }
-    
-    protected function _process_external_payment($order) {
-        // Redirect to payment page, where payment form will be printed
-        return array(
-            'result' => 'success',
-            'redirect' => $order->get_checkout_payment_url(true)
-        );
-    }
-
-
-	
 }

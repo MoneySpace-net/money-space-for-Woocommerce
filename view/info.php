@@ -7,9 +7,8 @@ global $wp_version;
 use MoneySpace\Mslogs;
 use MoneySpace\MoneySpacePayment;
 
-$moneyspace_gateways = WC()->payment_gateways->get_available_payment_gateways();
-$moneyspace_secret_id = $moneyspace_gateways['moneyspace']->settings['secret_id'];
-$moneyspace_secret_key = $moneyspace_gateways['moneyspace']->settings['secret_key'];
+$moneyspace_secret_id = moneyspace_get_secret_id();
+$moneyspace_secret_key = moneyspace_get_secret_key();
 
 $moneyspace_datetime = filter_input(INPUT_GET, 'datetime', FILTER_SANITIZE_STRING);
 $moneyspace_hash = hash_hmac("sha256", $moneyspace_datetime . $moneyspace_secret_id, $moneyspace_secret_key);

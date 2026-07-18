@@ -3,7 +3,7 @@ Contributors: moneyspace
 Tags: woocommerce, moneyspace, payment gateway, credit card, installment
 Requires at least: 4.9
 Tested up to: 7.0
-Stable tag: 3.1.3
+Stable tag: 3.2.0
 Requires PHP: 7.4
 Requires WordPress: 4.9
 License: GPL-2.0+
@@ -61,6 +61,19 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 3. Pay with a saved payment method, a new card, and allow customers to save the payment card for future transactions.
 
 == Changelog ==
+= 3.2.0 - 2026-07-18 =
+
+* Add: New TrueMoney Wallet (TMW) payment method via the MoneySpace Direct Payment API v2, with classic checkout, WooCommerce Blocks checkout, and in-page OTP confirmation
+* Add: TrueMoney Wallet transactions are voided automatically if an order is cancelled before the customer completes OTP confirmation, so dangling transactions don't linger on MoneySpace's side
+* Add: Optional sandbox/test mode for TrueMoney Wallet, configurable from the shared MoneySpace settings tab
+* Improve: Secret ID and Secret Key are now configured once in a shared "MoneySpace" settings tab, used by every payment method (Card, QR PromptPay, Monthly Installments, TrueMoney Wallet) instead of only living on the Card gateway's own settings
+* Improve: Existing Secret ID/Secret Key values are migrated automatically to the new shared location - no reconfiguration needed
+* Improve: Added a show/hide toggle for the Secret Key field on the new settings tab
+* Improve: Reduced duplicated code across all four payment gateway classes
+* Fix: QR PromptPay gateway was reading its "order status after payment" and template settings from the Card gateway's settings instead of its own
+* Fix: QR PromptPay orders could get stuck "pending" even after a successful payment, because status confirmation relied on an unreliable request the site made to itself; it's now confirmed directly and reliably
+* Security: Removed unused legacy code (an orphaned script and related translation strings) that could collect raw credit card numbers/CVV directly in a form - not used by the live checkout flow, removed to reduce PCI compliance scope
+
 = 3.1.3 - 2026-06-01 =
 
 * Compatibility: Tested up to WordPress 7.0

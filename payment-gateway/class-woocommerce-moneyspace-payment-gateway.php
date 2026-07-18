@@ -11,6 +11,8 @@ use Exception;
 
 class MNS_Payment_Gateway extends WC_Payment_Gateway
 {
+    use MNS_Payment_Gateway_Common;
+
     public $domain;
     public $instructions;
 
@@ -114,35 +116,13 @@ class MNS_Payment_Gateway extends WC_Payment_Gateway
                 'desc_tip' => true,
                 'description' => MONEYSPACE_ADMIN_SETTING_CC_DESC
             ),
-            'desc_domain_webhook1' => array(
-                'title' => moneyspace_set_title_html(MONEYSPACE_HEAD_DOMAIN_WEBHOOK),
-                'type' => 'title',
-                'desc_tip' => true,
-                'description' => MONEYSPACE_DOMAIN_WEBHOOK
-            ),
-            'ms_domain' => array(
-                'title' => MONEYSPACE_YOUR_DOMAIN . " : <code>" . esc_html(get_site_url()) . "</code>",
+            'moneyspace_global_settings_link' => array(
+                'title' => sprintf(
+                    MONEYSPACE_GLOBAL_SETTINGS_LINK_NOTICE,
+                    '<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=moneyspace' ) ) . '">',
+                    '</a>'
+                ),
                 'type' => 'title'
-            ),
-            'ms_webhook' => array(
-                'title' => MONEYSPACE_YOUR_WEBHOOK . " : <code>" . esc_html(get_site_url()) . "/ms/webhook" . "</code>",
-                'type' => 'title'
-            ),
-            'header_setting_ms' => array(
-                'title' => moneyspace_set_title_html(MONEYSPACE_FORM_FIELD_HEADER_SETTING_MS),
-                'type' => 'title'
-            ),
-            'secret_id' => array(
-                'title' => __('secret_id', 'money-space'),
-                'type' => 'input',
-                'default' => '',
-                'desc_tip' => true,
-            ),
-            'secret_key' => array(
-                'title' => __('secret_key', 'money-space'),
-                'type' => 'input',
-                'default' => '',
-                'desc_tip' => true,
             ),
             'fee_setting' => array(
                 'title' => MONEYSPACE_FEE_HEADER,
@@ -228,13 +208,6 @@ class MNS_Payment_Gateway extends WC_Payment_Gateway
         );
     }
 
-    public function thankyou_page()
-    {
-        if ($this->instructions) {
-            echo wp_kses_post(wpautop(wptexturize($this->instructions)));
-        }
-    }
-
     public function payment_fields()
     {
         if ($description = $this->get_description()) {
@@ -274,8 +247,8 @@ class MNS_Payment_Gateway extends WC_Payment_Gateway
         $payment_gateway = $payment_gateways->payment_gateways()[$payment_gateway_id];
         $gateways = WC()->payment_gateways->get_available_payment_gateways();
         $ms_order_select = $payment_gateway->settings['order_status_if_success'];
-        $ms_secret_id = $payment_gateway->settings['secret_id'];
-        $ms_secret_key = $payment_gateway->settings['secret_key'];
+        $ms_secret_id = moneyspace_get_secret_id();
+        $ms_secret_key = moneyspace_get_secret_key();
         $fee_opt = $payment_gateway->settings['fee_setting'];
         $ms_fee = ($fee_opt === 'customer') ? ('ex'.'clude') : ('inc'.'lude');
 
@@ -299,15 +272,6 @@ class MNS_Payment_Gateway extends WC_Payment_Gateway
         return $this->create_payment_transaction_v3($order_id, $ms_body);
     }
 
-    protected function _process_external_payment($order)
-    {
-        // Redirect to payment page, where payment form will be printed
-        return array(
-            'result' => 'success',
-            'redirect' => $order->get_checkout_payment_url(true)
-        );
-    }
-    
     public function avia_thank_you($thank_you_text, $order)
     {
         moneyspace_update_order_status($order);

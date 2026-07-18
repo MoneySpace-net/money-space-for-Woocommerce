@@ -15,12 +15,8 @@ if (!$moneyspace_order || (function_exists('moneyspace_can_access_order') && !mo
     exit;
 }
 
-$moneyspace_payment_gateway_id = MONEYSPACE_ID;
-$moneyspace_payment_gateways = WC_Payment_Gateways::instance();
-
-$moneyspace_gateways = WC()->payment_gateways->get_available_payment_gateways();
-$moneyspace_ms_secret_id = $moneyspace_gateways[$moneyspace_payment_gateway_id]->settings['secret_id'];
-$moneyspace_ms_secret_key = $moneyspace_gateways[$moneyspace_payment_gateway_id]->settings['secret_key'];
+$moneyspace_ms_secret_id = moneyspace_get_secret_id();
+$moneyspace_ms_secret_key = moneyspace_get_secret_key();
 
 $moneyspace_ms_body = array(
     "transaction_ID" => get_post_meta($moneyspace_pid, 'MONEYSPACE_TRANSACTION', true),
@@ -39,22 +35,26 @@ $moneyspace_response = wp_remote_post(MONEYSPACE_API_URL_CHECK_PAYMENT, array(
 $moneyspace_body = is_wp_error($moneyspace_response) ? '' : wp_remote_retrieve_body($moneyspace_response);
 $moneyspace_data_status = $moneyspace_body ? json_decode($moneyspace_body) : null;
 $moneyspace_transaction_ID = "transaction id";
+$moneyspace_status_obj = (is_array($moneyspace_data_status) && isset($moneyspace_data_status[0]->$moneyspace_transaction_ID))
+    ? $moneyspace_data_status[0]->$moneyspace_transaction_ID
+    : null;
+
 $moneyspace_result = new stdClass();
 $moneyspace_result->order_id = $moneyspace_order->get_id();
 $moneyspace_result->transaction_id = get_post_meta($moneyspace_pid, 'MNS_transaction', true);
-$moneyspace_result->status = (is_array($moneyspace_data_status) && isset($moneyspace_data_status[0]->$moneyspace_transaction_ID->status)) ? $moneyspace_data_status[0]->$moneyspace_transaction_ID->status : 'Unknown';
+$moneyspace_result->status = isset($moneyspace_status_obj->status) ? $moneyspace_status_obj->status : 'Unknown';
 
-if ($moneyspace_result->status == "Pay Success")
-{
-    $moneyspace_process_url = add_query_arg(
-        'key',
-        $moneyspace_order->get_order_key(),
-        trailingslashit(get_site_url()) . 'process/payment/' . $moneyspace_order->get_id()
-    );
-    wp_remote_post($moneyspace_process_url, array(
-        'method' => 'POST',
-        'timeout' => 120
-    ));
+if ($moneyspace_result->status == "Pay Success") {
+    // Update the order in-process rather than firing a wp_remote_post() loopback
+    // back to this same site: self-referential HTTP requests are unreliable
+    // (blocked/timed out in many hosting setups, always in local Docker), and
+    // this page's JS redirects the browser to the thank-you page as soon as it
+    // sees "Pay Success" here - without that update actually landing, the order
+    // stays "pending" even though the customer sees a success page.
+    $moneyspace_payment_type = get_post_meta($moneyspace_pid, 'MONEYSPACE_PAYMENT_TYPE', true);
+    if (function_exists('moneyspace_finalize_legacy_payment_success')) {
+        moneyspace_finalize_legacy_payment_success($moneyspace_order, $moneyspace_payment_type, $moneyspace_status_obj);
+    }
 }
 
 echo json_encode($moneyspace_result);

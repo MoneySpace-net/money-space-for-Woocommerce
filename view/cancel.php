@@ -41,8 +41,8 @@ if ($moneyspace_order && $moneyspace_pid) {
 
     $moneyspace_gateways = WC()->payment_gateways->get_available_payment_gateways();
 
-    $moneyspace_secret_id = $moneyspace_payment_gateway->settings['secret_id'] ?? '';
-    $moneyspace_secret_key = $moneyspace_payment_gateway->settings['secret_key'] ?? '';
+    $moneyspace_secret_id = moneyspace_get_secret_id();
+    $moneyspace_secret_key = moneyspace_get_secret_key();
     
     $moneyspace_order_id = $moneyspace_order->get_id();
     $moneyspace_payment_type = get_post_meta($moneyspace_order_id, 'MNS_PAYMENT_TYPE', true);

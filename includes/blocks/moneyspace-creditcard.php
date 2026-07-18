@@ -121,38 +121,13 @@ class MoneySpace_CreditCard extends AbstractPaymentMethodType {
 			? $gateways[$payment_gateway_id]->settings['fee_setting'] : "store";
         
 		$ms_fees = ($fee_opt === 'customer') ? ('ex'.'clude') : ('inc'.'lude');
-		
-		// Define fallback translations in case constants are not loaded
-		$fallback_translations = array(
-			'MNS_CC_NO' => 'Card Number',
-			'MNS_CC_NAME' => 'Cardholder Name',
-			'MNS_CC_EXP_MONTH' => 'Expiry Month',
-			'MNS_CC_EXP_YEAR' => 'Expiry Year',
-			'MNS_CC_CVV' => 'CVV',
-			'MNS_MONTH' => 'Month',
-			'MNS_YEAR' => 'Year',
-			'MNS_CC_WARN_CC_NO_1' => 'Card number is required',
-			'MNS_CC_WARN_CC_NO_2' => 'Card number must be 16 digits',
-			'MNS_CC_WARN_CC_NAME' => 'Cardholder name is required',
-			'MNS_CC_WARN_CC_EXP_MONTH' => 'Expiry month is required',
-			'MNS_CC_WARN_CC_EXP_YEAR' => 'Expiry year is required',
-			'MNS_CC_WARN_CVV_1' => 'CVV is required',
-			'MNS_CC_WARN_CVV_2' => 'CVV must be 3 digits',
-		);
-		
-		// Use constants if defined, otherwise use fallback
-		$cc_i18n = array();
-		foreach ($fallback_translations as $constant_name => $fallback_value) {
-			$cc_i18n[$constant_name] = defined($constant_name) ? constant($constant_name) : $fallback_value;
-		}
-		
+
 		return [
 			'title'       => $this->get_setting( 'title' ),
 			'description' => $this->get_setting( 'description' ),
 			'icons'		  => [$this->get_payment_method_icons()],
 			'ms_template_payment' => $ms_template_payment,
 			'ms_fees' => $ms_fees,
-			'i18n' => $cc_i18n,
 			'supports'    => array_filter( $this->gateway->supports, [ $this->gateway, 'supports' ] )
 		];
 	}

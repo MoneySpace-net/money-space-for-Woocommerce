@@ -3,6 +3,74 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 /**
+ * Shared MoneySpace API credentials, common to every payment method
+ * (Card, QR, Installment, TrueMoney Wallet) instead of living only on the
+ * Card gateway's own settings. Lazily migrates from the legacy
+ * woocommerce_moneyspace_settings location the first time it's read, so
+ * existing merchants never lose their configured credentials.
+ *
+ * @return string
+ */
+function moneyspace_get_secret_id() {
+    $value = get_option('moneyspace_secret_id', '');
+    if (!empty($value)) {
+        return $value;
+    }
+
+    $legacy = get_option('woocommerce_moneyspace_settings', array());
+    $legacy_value = isset($legacy['secret_id']) ? $legacy['secret_id'] : '';
+    if (!empty($legacy_value)) {
+        update_option('moneyspace_secret_id', $legacy_value);
+    }
+
+    return $legacy_value;
+}
+
+/**
+ * @see moneyspace_get_secret_id()
+ * @return string
+ */
+function moneyspace_get_secret_key() {
+    $value = get_option('moneyspace_secret_key', '');
+    if (!empty($value)) {
+        return $value;
+    }
+
+    $legacy = get_option('woocommerce_moneyspace_settings', array());
+    $legacy_value = isset($legacy['secret_key']) ? $legacy['secret_key'] : '';
+    if (!empty($legacy_value)) {
+        update_option('moneyspace_secret_key', $legacy_value);
+    }
+
+    return $legacy_value;
+}
+
+/**
+ * Whether Test mode is enabled on the shared MoneySpace settings tab.
+ * Currently only affects the Direct Payment API v2 (TrueMoney Wallet), since
+ * that's the only integration with a documented sandbox host
+ * (stage.moneysp.net) - the legacy v1 API used by Card/QR/Installment has no
+ * confirmed sandbox equivalent, so it always stays on production.
+ *
+ * @return bool
+ */
+function moneyspace_is_test_mode() {
+    return get_option('moneyspace_test_mode', 'no') === 'yes';
+}
+
+/**
+ * Build a Direct Payment API v2 URL for the given path, switching between
+ * production and sandbox based on moneyspace_is_test_mode().
+ *
+ * @param string $path One of the MONEYSPACE_API_V2_PATH_* constants.
+ * @return string
+ */
+function moneyspace_api_v2_url($path) {
+    $base = moneyspace_is_test_mode() ? MONEYSPACE_API_V2_ENDPOINT_SANDBOX : MONEYSPACE_API_V2_ENDPOINT;
+    return $base . $path;
+}
+
+/**
  * Safely mask sensitive card data for logging
  * PCI DSS compliant - only shows last 4 digits
  */
@@ -183,8 +251,8 @@ function moneyspace_tmw_resolve_status($order) {
         return array('status' => null, 'raw' => null);
     }
 
-    $ms_secret_id = $moneyspace_gw->settings['secret_id'] ?? '';
-    $ms_secret_key = $moneyspace_gw->settings['secret_key'] ?? '';
+    $ms_secret_id = moneyspace_get_secret_id();
+    $ms_secret_key = moneyspace_get_secret_key();
     $order_select_tmw = $tmw_gw->settings['order_status_if_success'] ?? '';
     $tmw_stock_setting = $tmw_gw->settings['ms_stock_setting'] ?? '';
 
@@ -194,7 +262,7 @@ function moneyspace_tmw_resolve_status($order) {
         ? moneyspace_jwt_encode(array('secretId' => $ms_secret_id, 'orderId' => $transaction_order_id), $ms_secret_key)
         : '';
 
-    $response = wp_remote_post(MONEYSPACE_API_URL_V2_INQUIRY, array(
+    $response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_INQUIRY), array(
         'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
         'method' => 'POST',
         'timeout' => 120,
@@ -235,6 +303,60 @@ function moneyspace_tmw_resolve_status($order) {
     return array('status' => 'failed', 'raw' => $status_obj);
 }
 
+/**
+ * Void a TrueMoney Wallet transaction that never completed - e.g. the order
+ * was cancelled (manually, or by WooCommerce's own pending-order auto-cancel)
+ * before the customer finished the OTP step, leaving a dangling transaction
+ * on MoneySpace's side. Safe to call on any order; it's a no-op if no TMW
+ * transaction was ever created, or one already succeeded (refunds are a
+ * separate flow from void).
+ *
+ * @param \WC_Order $order
+ * @return bool True if a void was attempted and MoneySpace confirmed it.
+ */
+function moneyspace_tmw_void_transaction($order) {
+    if (!$order) {
+        return false;
+    }
+
+    $order_id = $order->get_id();
+    $transaction_order_id = get_post_meta($order_id, 'MONEYSPACE_TRANSACTION_ORDERID', true);
+    if (empty($transaction_order_id)) {
+        return false;
+    }
+
+    $payment_status = get_post_meta($order_id, 'MONEYSPACE_PAYMENT_STATUS', true);
+    if (in_array($payment_status, array('PAY_SUCCESS', 'CAPTURED'), true)) {
+        return false;
+    }
+
+    $ms_secret_id = moneyspace_get_secret_id();
+    $ms_secret_key = moneyspace_get_secret_key();
+
+    $payload = function_exists('moneyspace_jwt_encode')
+        ? moneyspace_jwt_encode(array('secretId' => $ms_secret_id, 'orderId' => $transaction_order_id), $ms_secret_key)
+        : '';
+
+    $response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_VOID), array(
+        'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
+        'method' => 'POST',
+        'timeout' => 120,
+        'body' => wp_json_encode(array('payload' => $payload)),
+    ));
+
+    if (is_wp_error($response)) {
+        return false;
+    }
+
+    $body = wp_remote_retrieve_body($response);
+    if (class_exists('MoneySpace\\Mslogs')) {
+        (new \MoneySpace\Mslogs())->insert($body, 5, 'Void TMW (order cancelled)', gmdate('Y-m-d H:i:s'), (string) $order_id);
+    }
+
+    $json = json_decode($body);
+    return isset($json->status) && (int) $json->status === 200;
+}
+
 function moneyspace_array_select_keys(array $select_keys, array $array_source) {
     $result = array();
     foreach ($array_source as $key => $value) {
@@ -244,6 +366,65 @@ function moneyspace_array_select_keys(array $select_keys, array $array_source) {
     }
 
     return $result;
+}
+
+/**
+ * Mark a legacy-API (Card / QR PromptPay / Installment) order as paid:
+ * set its configured "order status if success", reduce stock, and record
+ * the paid amount/status meta. Shared by view/process-payment.php (the
+ * customer's own return-URL redirect) and view/check-payment.php (browser
+ * polling for QR) so both paths apply the exact same logic in-process,
+ * instead of view/check-payment.php firing an unreliable self-referential
+ * wp_remote_post() loopback to trigger process-payment.php's copy of it.
+ *
+ * @param \WC_Order $order
+ * @param string $payment_type One of 'Card', 'Qrnone', 'Installment'.
+ * @param object $status_obj Decoded status object with ->status / ->amount.
+ * @return bool True if the order was found and updated.
+ */
+function moneyspace_finalize_legacy_payment_success($order, $payment_type, $status_obj) {
+    if (!$order) {
+        return false;
+    }
+
+    $gateway_id = null;
+    switch ($payment_type) {
+        case 'Card':
+            $gateway_id = MONEYSPACE_ID;
+            break;
+        case 'Qrnone':
+            $gateway_id = MONEYSPACE_ID_QRPROM;
+            break;
+        case 'Installment':
+            $gateway_id = MONEYSPACE_ID_INSTALLMENT;
+            break;
+        default:
+            return false;
+    }
+
+    $gateway = WC_Payment_Gateways::instance()->payment_gateways()[$gateway_id] ?? null;
+    if (!$gateway) {
+        return false;
+    }
+
+    $order_id = $order->get_id();
+    $order_select = $gateway->settings['order_status_if_success'] ?? '';
+    $stock_setting = $gateway->settings['ms_stock_setting'] ?? '';
+
+    if (empty($order_select)) {
+        $order->update_status('wc-processing');
+    } else {
+        $order->update_status($order_select);
+    }
+
+    if ($stock_setting != 'Disable') {
+        wc_reduce_stock_levels($order_id);
+    }
+
+    update_post_meta($order_id, 'MONEYSPACE_PAYMENT_PAID', $status_obj->amount ?? '');
+    update_post_meta($order_id, 'MONEYSPACE_PAYMENT_STATUS', $status_obj->status ?? '');
+
+    return true;
 }
 
 function moneyspace_wc_renaming_order_status( $order_statuses ) {
@@ -267,8 +448,8 @@ function moneyspace_update_order_status($order) {
         $payment_gateway_qr = $payment_gateways->payment_gateways()[$payment_gateway_qr_id];
         $payment_gateway_installment = $payment_gateways->payment_gateways()[$payment_gateway_installment_id];
     
-        $ms_secret_id = $payment_gateway->settings['secret_id'];
-        $ms_secret_key = $payment_gateway->settings['secret_key'];
+        $ms_secret_id = moneyspace_get_secret_id();
+        $ms_secret_key = moneyspace_get_secret_key();
         $ms_stock_setting = $payment_gateway->settings['ms_stock_setting'];
     
         $ms_order_select = $payment_gateway->settings['order_status_if_success'];
@@ -351,8 +532,8 @@ function moneyspace_cancel_payment($order_id, $payment_gateway)
 {
     $MNS_transaction = get_post_meta($order_id, 'MNS_transaction', true);
 
-    $ms_secret_id = $payment_gateway->settings['secret_id'];
-    $ms_secret_key = $payment_gateway->settings['secret_key'];
+    $ms_secret_id = moneyspace_get_secret_id();
+    $ms_secret_key = moneyspace_get_secret_key();
     // trigger kill transaction id
     $call_cancel = wp_remote_post(MONEYSPACE_CANCEL_TRANSACTION, array(
         'method' => 'POST',
