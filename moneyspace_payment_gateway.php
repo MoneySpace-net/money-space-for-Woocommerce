@@ -136,6 +136,7 @@ class MoneySpacePayment {
             add_action(MNS_Router_Utility::MONEYSPACE_PLUGIN_INIT_HOOK, array(MNS_CheckPayment::class, 'init'), 1, 0);
 
             add_action('admin_enqueue_scripts', array($this, 'load_custom_wp_admin_style'));
+            add_action('wp_enqueue_scripts', array($this, 'load_checkout_style'));
             add_filter('wc_order_statuses', 'moneyspace_wc_renaming_order_status');
         }
     }
@@ -145,6 +146,22 @@ class MoneySpacePayment {
         wp_enqueue_style( "moneyspace-style", MONEYSPACE_PAYMENT_FORM_CSS, array(), "1.0.0", "");
         wp_register_style( 'custom_wp_admin_css', plugin_dir_url( __FILE__ )."includes/css/admin-style.css", false, '1.0.0' );
         wp_enqueue_style( 'custom_wp_admin_css' );
+    }
+
+    /**
+     * includes/css/moneyspace.css contains rules meant for the classic
+     * checkout page itself (payment method icon sizing, form field styling)
+     * but was previously only ever enqueued via admin_enqueue_scripts, so it
+     * never actually loaded where those rules apply - e.g. externally hosted
+     * gateway icons with no intrinsic size (like TrueMoney Wallet's) would
+     * render at full native size instead of being constrained to match the
+     * other payment method icons.
+     */
+    public function load_checkout_style() {
+        if ( is_checkout() || is_wc_endpoint_url( 'order-pay' ) ) {
+            wp_register_style( "moneyspace-checkout-style", MONEYSPACE_PAYMENT_FORM_CSS, array(), "1.0.0" );
+            wp_enqueue_style( "moneyspace-checkout-style" );
+        }
     }
 
     /**

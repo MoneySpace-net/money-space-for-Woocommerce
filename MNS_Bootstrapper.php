@@ -43,7 +43,7 @@ define('MONEYSPACE_API_V2_PATH_VOID', '/merchantapi/v2/api/payment/void');
 define('MONEYSPACE_LOGO', MONEYSPACE_STATIC_URL_ENDPOINT . '/img/type/Master_VISA_JCB_UNION_180.png');
 define('MONEYSPACE_LOGO_QR', MONEYSPACE_STATIC_URL_ENDPOINT. '/img/type/QRCode_160.png');
 define('MONEYSPACE_LOGO_INSTALLMENT', MONEYSPACE_STATIC_URL_ENDPOINT . '/img/type/Installment_220.png');
-define('MONEYSPACE_LOGO_TMW', plugins_url( "includes/images/moneyspace-tmw-logo.svg", __FILE__ ) );
+define('MONEYSPACE_LOGO_TMW', 'https://www.moneyspace.net/merchantapi/images/TMW.svg');
 define('MONEYSPACE_PAYMENT_FORM_CSS', plugins_url( "includes/css/moneyspace.css", __FILE__ ) );
 define('MONEYSPACE_METHOD_TITLE', 'Money Space for WooCommerce');
 // define('MONEYSPACE_TIME_ZONE', "Asia/Bangkok");

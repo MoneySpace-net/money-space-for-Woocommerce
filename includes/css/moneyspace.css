@@ -8,8 +8,13 @@
   padding: 0 !important;
 }
 
-.wc_payment_method > label > img {
+.wc_payment_method label img,
+.wc_payment_methods img,
+ul.payment_methods img {
   height: 2em !important;
+  width: auto !important;
+  max-width: 2em !important;
+  vertical-align: middle !important;
 }
 
 /* input[type=text] {

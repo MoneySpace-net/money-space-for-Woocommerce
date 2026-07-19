@@ -131,7 +131,7 @@ class MoneySpace_TMW extends AbstractPaymentMethodType {
 	public function get_payment_method_icons() {
 		// Safety check for gateway existence
 		if (!$this->gateway || !is_object($this->gateway)) {
-			$icon_url = defined('MONEYSPACE_LOGO_TMW') ? MONEYSPACE_LOGO_TMW : plugins_url('includes/images/moneyspace-tmw-logo.svg', dirname(__DIR__));
+			$icon_url = defined('MONEYSPACE_LOGO_TMW') ? MONEYSPACE_LOGO_TMW : 'https://www.moneyspace.net/merchantapi/images/TMW.svg';
 		} else {
 			$icon_url = $this->gateway->icon;
 		}
