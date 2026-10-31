@@ -52,9 +52,18 @@ if ($moneyspace_order && $moneyspace_pid) {
     $moneyspace_time = gmdate("YmdHis");
     $moneyspace_order_id = $moneyspace_order ? $moneyspace_order->get_id() : 0;
     
-    $moneyspace_transaction_orderid = get_post_meta($moneyspace_order_id, 'MONEYSPACE_TRANSACTION_ORDERID', true);
-    $moneyspace_payment_type = get_post_meta($moneyspace_order_id, 'MONEYSPACE_PAYMENT_TYPE', true);
+    $moneyspace_transaction_orderid = $moneyspace_order->get_meta('MONEYSPACE_TRANSACTION_ORDERID', true);
+    if (empty($moneyspace_transaction_orderid)) {
+        $moneyspace_transaction_orderid = $moneyspace_order->get_meta('moneyspace_transaction_orderid', true);
+    }
+    $moneyspace_payment_type = $moneyspace_order->get_meta('MONEYSPACE_PAYMENT_TYPE', true);
     $moneyspace_order_amount = $moneyspace_order ? $moneyspace_order->get_total() : 0;
+
+    if (empty($moneyspace_transaction_orderid)) {
+        $moneyspace_order->add_order_note('MoneySpace status check skipped: transaction order ID is missing.');
+        wp_safe_redirect(esc_url_raw($moneyspace_order->get_checkout_order_received_url()));
+        exit;
+    }
     
     $moneyspace_check_orderid = wp_remote_post(MONEYSPACE_API_URL_CHECK, array(
         'method' => 'POST',

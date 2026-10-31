@@ -3,7 +3,7 @@ Contributors: moneyspace
 Tags: woocommerce, moneyspace, payment gateway, credit card, installment
 Requires at least: 4.9
 Tested up to: 7.0
-Stable tag: 3.1.3
+Stable tag: 3.1.4
 Requires PHP: 7.4
 Requires WordPress: 4.9
 License: GPL-2.0+
@@ -61,6 +61,12 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 3. Pay with a saved payment method, a new card, and allow customers to save the payment card for future transactions.
 
 == Changelog ==
+= 3.1.4 - 2026-10-31 =
+* Fix: QR payment polling now sends successful payments through the browser return handler instead of a failing server-side localhost request
+* Fix: Preserve the CheckOrderID status-check flow and response format on the payment return route
+* Improve: Use WooCommerce order metadata APIs for transaction and payment-type metadata used by payment status handling
+* Security: Verify webhook signatures before changing order status and ignore duplicate callbacks for paid orders
+
 = 3.1.3 - 2026-06-01 =
 
 * Compatibility: Tested up to WordPress 7.0
