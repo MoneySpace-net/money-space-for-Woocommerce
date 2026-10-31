@@ -23,7 +23,7 @@ $moneyspace_ms_secret_id = $moneyspace_gateways[$moneyspace_payment_gateway_id]-
 $moneyspace_ms_secret_key = $moneyspace_gateways[$moneyspace_payment_gateway_id]->settings['secret_key'];
 
 $moneyspace_ms_body = array(
-    "transaction_ID" => get_post_meta($moneyspace_pid, 'MONEYSPACE_TRANSACTION', true),
+    "transaction_ID" => $moneyspace_order->get_meta('MONEYSPACE_TRANSACTION', true),
     "secret_id" => $moneyspace_ms_secret_id,
     "secret_key" => $moneyspace_ms_secret_key
 );
@@ -41,20 +41,16 @@ $moneyspace_data_status = $moneyspace_body ? json_decode($moneyspace_body) : nul
 $moneyspace_transaction_ID = "transaction id";
 $moneyspace_result = new stdClass();
 $moneyspace_result->order_id = $moneyspace_order->get_id();
-$moneyspace_result->transaction_id = get_post_meta($moneyspace_pid, 'MNS_transaction', true);
+$moneyspace_result->transaction_id = $moneyspace_ms_body['transaction_ID'];
 $moneyspace_result->status = (is_array($moneyspace_data_status) && isset($moneyspace_data_status[0]->$moneyspace_transaction_ID->status)) ? $moneyspace_data_status[0]->$moneyspace_transaction_ID->status : 'Unknown';
 
-if ($moneyspace_result->status == "Pay Success")
-{
+if ($moneyspace_result->status === 'Pay Success') {
     $moneyspace_process_url = add_query_arg(
         'key',
         $moneyspace_order->get_order_key(),
         trailingslashit(get_site_url()) . 'process/payment/' . $moneyspace_order->get_id()
     );
-    wp_remote_post($moneyspace_process_url, array(
-        'method' => 'POST',
-        'timeout' => 120
-    ));
+    $moneyspace_result->process_url = $moneyspace_process_url;
 }
 
 echo json_encode($moneyspace_result);

@@ -509,7 +509,8 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
         if(!$is_error) {
             delete_post_meta($order_id, 'MONEYSPACE_TRANSACTION');
             delete_post_meta($order_id, 'MONEYSPACE_QR_URL');
-            update_post_meta($order_id, 'MONEYSPACE_PAYMENT_TYPE', "Installment");
+            $order->update_meta_data('MONEYSPACE_PAYMENT_TYPE', 'Installment');
+            $order->save_meta_data();
             update_post_meta($order_id, 'MONEYSPACE_INSTALLMENT_BANK', $selectbank);
             $endterm = "";
             $bankType = $selectbank;
@@ -627,8 +628,9 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
         $linkPayment = $json_tranId[0]->link_payment ?? '';
         
         // Save the transaction order ID for payment status checking
-        update_post_meta($order_id, 'moneyspace_transaction_orderid', $payment_data['order_id']);
-        update_post_meta($order_id, 'moneyspace_transaction', $tranId);
+        $order->update_meta_data('MONEYSPACE_TRANSACTION_ORDERID', $payment_data['order_id']);
+        $order->update_meta_data('MONEYSPACE_TRANSACTION', $tranId);
+        $order->save_meta_data();
         
         // Save the payment link for pending payments
         if (!empty($linkPayment)) {

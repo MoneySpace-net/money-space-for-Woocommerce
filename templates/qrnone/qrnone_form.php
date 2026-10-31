@@ -89,7 +89,7 @@ function checkPayment(duration, pid) {
         .then(function(res) {
             if (res.status === "Pay Success") {
                 clearInterval(refreshIdOfCheckPayment);
-                window.location = "'.wc_get_order($moneyspace_order_id)->get_checkout_order_received_url().'";
+                window.location = res.process_url || "'.esc_url_raw($moneyspace_order->get_checkout_order_received_url()).'";
             }
         });        
     }, autoCheckIntervalMs);
