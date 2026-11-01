@@ -91,11 +91,15 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
             $image_qrprom = base64_encode(wp_remote_retrieve_body($response_qr));
         }
 
-        update_post_meta($order_id, 'MONEYSPACE_TRANSACTION_ORDERID', $ms_body["order_id"] ?? '');
-        update_post_meta($order_id, 'MONEYSPACE_TRANSACTION', $tranId);
+        $order = wc_get_order($order_id);
+        if (!$order) {
+            return;
+        }
+        $order->update_meta_data('MONEYSPACE_TRANSACTION_ORDERID', $ms_body["order_id"] ?? '');
+        $order->update_meta_data('MONEYSPACE_TRANSACTION', $tranId);
+        $order->save_meta_data();
         update_post_meta($order_id, 'MONEYSPACE_PAYMENT_IMAGE_QRPROMT', $image_qrprom);
         update_post_meta($order_id, 'MONEYSPACE_QR_TIME', $dt->getTimestamp());
-        $order = wc_get_order($order_id);
         $items = $order->get_items();
 
         $template = $payment_gateway_qr->settings['template'] ?? 'template_1';
@@ -212,9 +216,17 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
         if (strlen($moneyspace_special_instructions_to_merchant) <= 150) {
             if (get_woocommerce_currency() == "THB") {
                 update_post_meta($order_id, 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT', $message_qr);
-                update_post_meta($order_id, 'MONEYSPACE_PAYMENT_TYPE', "Qrnone");
                 delete_post_meta($order_id, 'MONEYSPACE_TRANSACTION');
                 $order = wc_get_order($order_id);
+                if (!$order) {
+                    return array(
+                        'result' => 'failure',
+                        'messages' => MONEYSPACE_NOTICE_ERROR_CONTINUE
+                    );
+                }
+                $order->update_meta_data('MONEYSPACE_PAYMENT_TYPE', 'Qrnone');
+                $order->delete_meta_data('MONEYSPACE_TRANSACTION');
+                $order->save();
                 return $this->_process_external_payment($order);
             } else {
                 wc_add_notice(MONEYSPACE_NOTICE_CURRENCY, 'error');

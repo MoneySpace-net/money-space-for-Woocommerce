@@ -70,8 +70,13 @@ class MNS_Payment_Gateway extends WC_Payment_Gateway
         $tranId = $data_status[0]->transaction_ID ?? '';
         $linkPayment = $data_status[0]->link_payment ?? '';
 
-        update_post_meta($order_id, 'MONEYSPACE_TRANSACTION_ORDERID', $ms_body['order_id'] ?? '');
-        update_post_meta($order_id, 'MONEYSPACE_TRANSACTION', $tranId);
+        $order = wc_get_order($order_id);
+        if (!$order) {
+            return;
+        }
+        $order->update_meta_data('MONEYSPACE_TRANSACTION_ORDERID', $ms_body['order_id'] ?? '');
+        $order->update_meta_data('MONEYSPACE_TRANSACTION', $tranId);
+        $order->save_meta_data();
 
         $allowed_host = wp_parse_url($linkPayment, PHP_URL_HOST);
         if (!empty($allowed_host)) {
@@ -224,10 +229,17 @@ class MNS_Payment_Gateway extends WC_Payment_Gateway
     public function process_payment($order_id)
     {
         if (get_woocommerce_currency() == "THB") {
-            update_post_meta($order_id, 'MONEYSPACE_PAYMENT_TYPE', "Card");
-            delete_post_meta($order_id, 'MONEYSPACE_TRANSACTION');
-
             $order = wc_get_order($order_id);
+            if (!$order) {
+                return array(
+                    'result' => 'failure',
+                    'messages' => MONEYSPACE_NOTICE_ERROR_CONTINUE
+                );
+            }
+            $order->update_meta_data('MONEYSPACE_PAYMENT_TYPE', 'Card');
+            $order->delete_meta_data('MONEYSPACE_TRANSACTION');
+            $order->save();
+
             return $this->_process_external_payment($order);
         } else {
             wc_add_notice(MONEYSPACE_NOTICE_CURRENCY, 'error');

@@ -19,7 +19,7 @@ $moneyspace_ms_secret_id = moneyspace_get_secret_id();
 $moneyspace_ms_secret_key = moneyspace_get_secret_key();
 
 $moneyspace_ms_body = array(
-    "transaction_ID" => get_post_meta($moneyspace_pid, 'MONEYSPACE_TRANSACTION', true),
+    "transaction_ID" => $moneyspace_order->get_meta('MONEYSPACE_TRANSACTION', true),
     "secret_id" => $moneyspace_ms_secret_id,
     "secret_key" => $moneyspace_ms_secret_key
 );
@@ -41,19 +41,20 @@ $moneyspace_status_obj = (is_array($moneyspace_data_status) && isset($moneyspace
 
 $moneyspace_result = new stdClass();
 $moneyspace_result->order_id = $moneyspace_order->get_id();
-$moneyspace_result->transaction_id = get_post_meta($moneyspace_pid, 'MNS_transaction', true);
+$moneyspace_result->transaction_id = $moneyspace_ms_body['transaction_ID'];
 $moneyspace_result->status = isset($moneyspace_status_obj->status) ? $moneyspace_status_obj->status : 'Unknown';
 
-if ($moneyspace_result->status == "Pay Success") {
-    // Update the order in-process rather than firing a wp_remote_post() loopback
-    // back to this same site: self-referential HTTP requests are unreliable
-    // (blocked/timed out in many hosting setups, always in local Docker), and
-    // this page's JS redirects the browser to the thank-you page as soon as it
-    // sees "Pay Success" here - without that update actually landing, the order
-    // stays "pending" even though the customer sees a success page.
-    $moneyspace_payment_type = get_post_meta($moneyspace_pid, 'MONEYSPACE_PAYMENT_TYPE', true);
-    if (function_exists('moneyspace_finalize_legacy_payment_success')) {
-        moneyspace_finalize_legacy_payment_success($moneyspace_order, $moneyspace_payment_type, $moneyspace_status_obj);
+if ('Pay Success' === $moneyspace_result->status) {
+    $moneyspace_payment_type = $moneyspace_order->get_meta('MONEYSPACE_PAYMENT_TYPE', true);
+    $moneyspace_finalized = function_exists('moneyspace_finalize_legacy_payment_success')
+        && moneyspace_finalize_legacy_payment_success($moneyspace_order, $moneyspace_payment_type, $moneyspace_status_obj);
+
+    if (!$moneyspace_finalized) {
+        $moneyspace_result->process_url = add_query_arg(
+            'key',
+            $moneyspace_order->get_order_key(),
+            trailingslashit(get_site_url()) . 'process/payment/' . $moneyspace_order->get_id()
+        );
     }
 }
 

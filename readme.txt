@@ -61,6 +61,7 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 3. Pay with a saved payment method, a new card, and allow customers to save the payment card for future transactions.
 
 == Changelog ==
+
 = 3.2.0 - 2026-07-18 =
 
 * Add: New TrueMoney Wallet (TMW) payment method via the MoneySpace Direct Payment API v2, with classic checkout, WooCommerce Blocks checkout, and in-page OTP confirmation
@@ -73,6 +74,14 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 * Fix: QR PromptPay gateway was reading its "order status after payment" and template settings from the Card gateway's settings instead of its own
 * Fix: QR PromptPay orders could get stuck "pending" even after a successful payment, because status confirmation relied on an unreliable request the site made to itself; it's now confirmed directly and reliably
 * Security: Removed unused legacy code (an orphaned script and related translation strings) that could collect raw credit card numbers/CVV directly in a form - not used by the live checkout flow, removed to reduce PCI compliance scope
+
+= 3.1.4 - 2026-10-31 =
+
+* Fix: QR payment polling now sends successful payments through the browser return handler instead of a failing server-side localhost request
+* Fix: Preserve the CheckOrderID status-check flow and response format on the payment return route
+* Improve: Use WooCommerce order metadata APIs for transaction and payment-type metadata used by payment status handling
+* Security: Verify webhook signatures before changing order status and ignore duplicate callbacks for paid orders
+
 
 = 3.1.3 - 2026-06-01 =
 
