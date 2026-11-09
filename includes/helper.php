@@ -349,10 +349,6 @@ function moneyspace_tmw_void_transaction($order) {
     }
 
     $body = wp_remote_retrieve_body($response);
-    if (class_exists('MoneySpace\\Mslogs')) {
-        (new \MoneySpace\Mslogs())->insert($body, 5, 'Void TMW (order cancelled)', gmdate('Y-m-d H:i:s'), (string) $order_id);
-    }
-
     $json = json_decode($body);
     return isset($json->status) && (int) $json->status === 200;
 }

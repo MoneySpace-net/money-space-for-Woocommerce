@@ -62,7 +62,7 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 
 == Changelog ==
 
-= 3.2.0 - 2026-07-18 =
+= 3.2.0 - 2026-11-01 =
 
 * Add: New TrueMoney Wallet (TMW) payment method via the MoneySpace Direct Payment API v2, with classic checkout, WooCommerce Blocks checkout, and in-page OTP confirmation
 * Add: TrueMoney Wallet transactions are voided automatically if an order is cancelled before the customer completes OTP confirmation, so dangling transactions don't linger on MoneySpace's side
@@ -73,6 +73,7 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 * Improve: Reduced duplicated code across all four payment gateway classes
 * Fix: QR PromptPay gateway was reading its "order status after payment" and template settings from the Card gateway's settings instead of its own
 * Fix: QR PromptPay orders could get stuck "pending" even after a successful payment, because status confirmation relied on an unreliable request the site made to itself; it's now confirmed directly and reliably
+* Security: Removed TMW API request/response diagnostic logging from production payment flows
 * Security: Removed unused legacy code (an orphaned script and related translation strings) that could collect raw credit card numbers/CVV directly in a form - not used by the live checkout flow, removed to reduce PCI compliance scope
 
 = 3.1.4 - 2026-10-31 =

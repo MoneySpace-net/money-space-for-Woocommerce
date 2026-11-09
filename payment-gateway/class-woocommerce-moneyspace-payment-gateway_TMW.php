@@ -5,7 +5,6 @@ if ( !defined( 'ABSPATH')) exit;
 
 use WC_Payment_Gateway;
 use WC_Payment_Gateways;
-use MoneySpace\Mslogs;
 
 /**
  * WC MoneySpace TrueMoney Wallet (TMW) Gateway Class.
@@ -27,10 +26,8 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
 
     public $domain;
     public $instructions;
-    private $logger;
 
     public function __construct() {
-        $this->logger = wc_get_logger();
         $this->domain = 'money-space';
 
         $this->id = MONEYSPACE_ID_TMW;
@@ -283,18 +280,16 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         ));
 
         if (is_wp_error($create_response)) {
-            (new Mslogs())->insert($create_response->get_error_message(), 5, 'Create Transaction TMW (HTTP error)', gmdate("Y-m-d H:i:s"), $ms_order_id);
-            wc_add_notice(MONEYSPACE_NOTICE_ERROR_SETUP, 'error');
+            wc_print_notice(MONEYSPACE_NOTICE_ERROR_SETUP, 'error');
             return;
         }
 
         $create_body = wp_remote_retrieve_body($create_response);
-        (new Mslogs())->insert($create_body, 5, 'Create Transaction TMW', gmdate("Y-m-d H:i:s"), $ms_order_id);
         $create_json = json_decode($create_body);
 
         if (empty($create_json) || !isset($create_json->status) || $create_json->status != 200 || empty($create_json->token)) {
             $error_message = isset($create_json->message) ? $create_json->message : MONEYSPACE_NOTICE_ERROR_SETUP;
-            wc_add_notice(esc_html($error_message), 'error');
+            wc_print_notice(esc_html($error_message), 'error');
             return;
         }
 
@@ -304,7 +299,7 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         update_post_meta($order_id, 'MONEYSPACE_TRANSACTION_ORDERID', $ms_order_id);
         update_post_meta($order_id, 'MONEYSPACE_TMW_TOKEN', $token);
 
-        // Fetch payment options for logging / future channel validation (per documented flow).
+        // Fetch payment options as part of the documented Direct Payment API flow.
         $options_response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_OPTIONS), array(
             'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
             'method' => 'POST',
@@ -312,11 +307,8 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             'body' => wp_json_encode(array('token' => $token)),
         ));
 
-        if (!is_wp_error($options_response)) {
-            (new Mslogs())->insert(wp_remote_retrieve_body($options_response), 5, 'Get Payment Options TMW', gmdate("Y-m-d H:i:s"), $ms_order_id);
-        }
-
-        $do_payment_response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_DO_PAYMENT), array(
+        $do_payment_url = moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_DO_PAYMENT);
+        $do_payment_response = wp_remote_post($do_payment_url, array(
             'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
             'method' => 'POST',
             'timeout' => 120,
@@ -330,18 +322,16 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         ));
 
         if (is_wp_error($do_payment_response)) {
-            (new Mslogs())->insert($do_payment_response->get_error_message(), 5, 'Do Payment TMW (HTTP error)', gmdate("Y-m-d H:i:s"), $ms_order_id);
-            wc_add_notice(MONEYSPACE_NOTICE_ERROR_SETUP, 'error');
+            wc_print_notice(MONEYSPACE_NOTICE_ERROR_SETUP, 'error');
             return;
         }
 
         $do_payment_body = wp_remote_retrieve_body($do_payment_response);
-        (new Mslogs())->insert($do_payment_body, 5, 'Do Payment TMW', gmdate("Y-m-d H:i:s"), $ms_order_id);
         $do_payment_json = json_decode($do_payment_body);
 
         if (empty($do_payment_json) || !isset($do_payment_json->status) || $do_payment_json->status != 200 || empty($do_payment_json->token)) {
             $error_message = isset($do_payment_json->message) ? $do_payment_json->message : MONEYSPACE_NOTICE_ERROR_SETUP;
-            wc_add_notice(esc_html($error_message), 'error');
+            wc_print_notice(esc_html($error_message), 'error');
             return;
         }
 
@@ -536,7 +526,6 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         }
 
         $body = wp_remote_retrieve_body($response);
-        (new Mslogs())->insert($body, 5, 'Submit OTP TMW', gmdate("Y-m-d H:i:s"), (string) $order_id);
         $json = json_decode($body);
         $status = isset($json->status) ? (int) $json->status : 0;
 
@@ -588,7 +577,6 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         }
 
         $body = wp_remote_retrieve_body($response);
-        (new Mslogs())->insert($body, 5, 'Resend OTP TMW', gmdate("Y-m-d H:i:s"), (string) $order_id);
         $json = json_decode($body);
         $status = isset($json->status) ? (int) $json->status : 0;
 
