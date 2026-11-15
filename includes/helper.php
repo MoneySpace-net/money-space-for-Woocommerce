@@ -274,7 +274,13 @@ function moneyspace_tmw_resolve_status($order) {
     }
 
     $status_obj = json_decode(wp_remote_retrieve_body($response));
-    $order_status = isset($status_obj->orderStatus) ? $status_obj->orderStatus : '';
+    $order_status = isset($status_obj->orderStatus) ? strtoupper((string) $status_obj->orderStatus) : '';
+
+    if (empty($status_obj) || !is_object($status_obj)) {
+        $order->add_order_note('MoneySpace TMW inquiry returned an empty or invalid response; keeping the order pending to avoid a false failure.');
+        $order->update_status('wc-pending');
+        return array('status' => 'pending', 'raw' => $status_obj);
+    }
 
     if (in_array($order_status, array('PAY_SUCCESS', 'CAPTURED'), true)) {
         $wc_status = empty($order_select_tmw) ? 'wc-processing' : $order_select_tmw;
@@ -298,9 +304,15 @@ function moneyspace_tmw_resolve_status($order) {
         return array('status' => 'cancelled', 'raw' => $status_obj);
     }
 
-    $order->add_order_note('MoneySpace TMW payment declined. Status: "' . $order_status . '"');
-    $order->update_status('wc-failed');
-    return array('status' => 'failed', 'raw' => $status_obj);
+    if (in_array($order_status, array('FAILED', 'DECLINED', 'REJECTED', 'EXPIRED'), true)) {
+        $order->add_order_note('MoneySpace TMW payment declined. Status: "' . $order_status . '"');
+        $order->update_status('wc-failed');
+        return array('status' => 'failed', 'raw' => $status_obj);
+    }
+
+    $order->add_order_note('MoneySpace TMW inquiry returned an unknown status ("' . $order_status . '"); keeping the order pending while the payment state is rechecked.');
+    $order->update_status('wc-pending');
+    return array('status' => 'pending', 'raw' => $status_obj);
 }
 
 /**
