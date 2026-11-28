@@ -602,8 +602,7 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
         );
         
         if (is_wp_error($response)) {
-            $log_body = function_exists('moneyspace_filter_sensitive_data') ? moneyspace_filter_sensitive_data($payment_data) : $payment_data;
-            (new Mslogs())->insert($response->get_error_message(), 4, 'Create Transaction Installment (HTTP error)', gmdate("Y-m-d H:i:s"), json_encode($log_body));
+            moneyspace_log_api_result( 4, 'Create Transaction Installment (HTTP error)', $order_id, $payment_data['amount'], $response->get_error_message() );
             wc_add_notice(json_encode($response), 'error');
             return;
         }
@@ -611,8 +610,7 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
         $body = wp_remote_retrieve_body($response);
         $http_code = wp_remote_retrieve_response_code($response);
         
-        $log_body = function_exists('moneyspace_filter_sensitive_data') ? moneyspace_filter_sensitive_data($payment_data) : $payment_data;
-        (new Mslogs())->insert($body, 4, 'Create Transaction Installment', gmdate("Y-m-d H:i:s"), json_encode($log_body));
+        moneyspace_log_api_result( 4, 'Create Transaction Installment', $order_id, $payment_data['amount'], moneyspace_api_status_from_body( $body ) );
 
         $json_tranId_status = json_decode($body);
                                     

@@ -5,7 +5,7 @@
 [![PHP](https://img.shields.io/badge/PHP-8.0+-777BB4.svg)](https://php.net/)
 [![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/MoneySpace-net/money-space-for-woocommerce/actions)
 [![License](https://img.shields.io/badge/License-GPL--2.0+-red.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-3.1.4-blue.svg)](https://github.com/MoneySpace-net/money-space-for-woocommerce/releases)
+[![Version](https://img.shields.io/badge/version-3.1.5-blue.svg)](https://github.com/MoneySpace-net/money-space-for-woocommerce/releases)
 A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure online payments through **credit cards**, **QR codes (PromptPay)**, and **installment plans**. This plugin integrates with MoneySpace Payment Gateway to provide Thai businesses with a complete, PCI DSS-compliant payment solution.
 
 A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure online payments through **credit cards**, **QR codes (PromptPay)**, and **installment plans**. This plugin integrates with MoneySpace Payment Gateway to provide Thai businesses with a complete, PCI DSS-compliant payment solution.
@@ -467,6 +467,9 @@ A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure
 
 # Changelog
 
+- 2026-11-28 : Version 3.1.5 - Request validation and debug log improvements
+- 2026-11-28 : Improve: Stricter request validation on the QR payment cancel route and the diagnostics page
+- 2026-11-28 : Improve: Debug log stores only the order ID, amount and API status; old entries are cleared and new ones expire after 30 days
 - 2026-10-31 : Version 3.1.4 - QR payment return, HPOS metadata, and webhook fixes
 - 2026-10-31 : Fix: QR payment polling now sends successful payments through the browser return handler instead of a failing server-side localhost request
 - 2026-10-31 : Fix: Preserve the CheckOrderID status-check flow and response format on the payment return route

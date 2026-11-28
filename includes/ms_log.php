@@ -4,6 +4,18 @@ namespace MoneySpace;
 
 class Mslogs
 {
+    /** WP-Cron hook that deletes expired log rows. */
+    const CLEANUP_HOOK = 'moneyspace_ms_logs_cleanup';
+
+    /** Option that records the last log-data migration that ran. */
+    const DATA_VERSION_OPTION = 'moneyspace_ms_logs_data_version';
+
+    /** Bump to re-run the migration in maybe_upgrade(). */
+    const DATA_VERSION = '2';
+
+    /** Default number of days log rows are kept. */
+    const RETENTION_DAYS = 30;
+
     public $table_name;
 
     public function __construct()
@@ -42,6 +54,66 @@ class Mslogs
                 update_option('moneyspace_ms_logs_table_ready', '1', true);
             }
         }
+    }
+
+    /**
+     * Run once per data version: delete rows written by earlier versions,
+     * which could hold customer details. Also make sure cleanup is scheduled.
+     *
+     * @return void
+     */
+    public static function maybe_upgrade()
+    {
+        if (self::DATA_VERSION !== get_option(self::DATA_VERSION_OPTION)) {
+            self::delete_rows();
+            update_option(self::DATA_VERSION_OPTION, self::DATA_VERSION, true);
+        }
+
+        if (!wp_next_scheduled(self::CLEANUP_HOOK)) {
+            wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', self::CLEANUP_HOOK);
+        }
+    }
+
+    /**
+     * WP-Cron callback: delete rows older than the retention period.
+     * The period can be changed with the moneyspace_ms_logs_retention_days filter.
+     *
+     * @return void
+     */
+    public static function delete_expired_rows()
+    {
+        $days = max(1, (int) apply_filters('moneyspace_ms_logs_retention_days', self::RETENTION_DAYS));
+        self::delete_rows(gmdate('Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS));
+    }
+
+    /**
+     * Delete log rows, either all of them or those older than $before.
+     *
+     * @param string $before Optional 'Y-m-d H:i:s' (UTC) cut-off.
+     * @return void
+     */
+    private static function delete_rows($before = '')
+    {
+        global $wpdb;
+
+        $table = $wpdb->prefix . 'ms_logs';
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $table)) {
+            return;
+        }
+
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        if ($table !== $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $table))) {
+            return;
+        }
+
+        if ('' === $before) {
+            $wpdb->query("DELETE FROM `$table`");
+        } else {
+            $wpdb->query($wpdb->prepare("DELETE FROM `$table` WHERE m_datetime < %s", $before));
+        }
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+        wp_cache_delete('ms_logs_recent_200', 'moneyspace_ms_logs');
     }
 
     public function insert($response, $m_type, $m_status, $m_datetime, $m_other)

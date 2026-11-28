@@ -7,44 +7,65 @@ global $wp_version;
 use MoneySpace\Mslogs;
 use MoneySpace\MoneySpacePayment;
 
-$moneyspace_gateways = WC()->payment_gateways->get_available_payment_gateways();
-$moneyspace_secret_id = $moneyspace_gateways['moneyspace']->settings['secret_id'];
-$moneyspace_secret_key = $moneyspace_gateways['moneyspace']->settings['secret_key'];
+$moneyspace_credentials = moneyspace_get_credentials();
+$moneyspace_secret_id   = $moneyspace_credentials['secret_id'];
+$moneyspace_secret_key  = $moneyspace_credentials['secret_key'];
 
-$moneyspace_datetime = filter_input(INPUT_GET, 'datetime', FILTER_SANITIZE_STRING);
-$moneyspace_hash = hash_hmac("sha256", $moneyspace_datetime . $moneyspace_secret_id, $moneyspace_secret_key);
-
-$moneyspace_provided_hash = filter_input(INPUT_GET, 'hash', FILTER_SANITIZE_STRING);
-// Optional nonce for info route to satisfy WPCS recommendation.
-$moneyspace_nonce = filter_input(INPUT_GET, 'ms_nonce', FILTER_SANITIZE_STRING);
-$moneyspace_nonce_valid = $moneyspace_nonce ? wp_verify_nonce($moneyspace_nonce, 'moneyspace_info') : false;
-if ($moneyspace_hash && $moneyspace_provided_hash && hash_equals($moneyspace_hash, $moneyspace_provided_hash) && ( empty($moneyspace_nonce) || $moneyspace_nonce_valid )) {
-
-
-    $moneyspace_request = wp_remote_get('https://www.moneyspace.net/merchantapi/v1/store/obj?timeHash=' . $moneyspace_datetime . '&secreteID=' . $moneyspace_secret_id . '&hash=' . $moneyspace_hash, array());
-    $moneyspace_response = wp_remote_retrieve_body($moneyspace_request);
-
-
-    $moneyspace_response_array = json_decode($moneyspace_response);
-    $moneyspace_store = $moneyspace_response_array[0]->Store;
-    $moneyspace_store_name = null;
-    $moneyspace_store_tel = null;
-    $moneyspace_store_logo = null;
-
-    if ($moneyspace_store) {
-        $moneyspace_store_name = $moneyspace_store[0]->name;
-        $moneyspace_store_tel = $moneyspace_store[0]->logo;
-        $moneyspace_store_logo = $moneyspace_store[0]->telephone;
-    }
-
-    $moneyspace_log = new Mslogs();
-    $moneyspace_logs = $moneyspace_log->get();
-
-} else {
-    $moneyspace_shop_page_url = get_permalink(wc_get_page_id('shop'));
-    wp_safe_redirect(esc_url_raw($moneyspace_shop_page_url));
+// Without both credentials the HMAC key is empty or guessable: refuse.
+if ( '' === $moneyspace_secret_id || '' === $moneyspace_secret_key ) {
+    status_header( 404 );
+    nocache_headers();
     exit;
 }
+
+// This link is authenticated by an HMAC signature, not by a WordPress nonce.
+// phpcs:disable WordPress.Security.NonceVerification.Recommended
+$moneyspace_datetime      = isset( $_GET['datetime'] ) ? sanitize_text_field( wp_unslash( $_GET['datetime'] ) ) : '';
+$moneyspace_provided_hash = isset( $_GET['hash'] ) ? sanitize_text_field( wp_unslash( $_GET['hash'] ) ) : '';
+// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+$moneyspace_hash = hash_hmac( 'sha256', $moneyspace_datetime . $moneyspace_secret_id, $moneyspace_secret_key );
+
+if (
+    '' === $moneyspace_datetime
+    || '' === $moneyspace_provided_hash
+    || ! hash_equals( $moneyspace_hash, $moneyspace_provided_hash )
+    || ! moneyspace_info_datetime_is_fresh( $moneyspace_datetime )
+) {
+    status_header( 403 );
+    nocache_headers();
+    exit;
+}
+
+nocache_headers();
+
+$moneyspace_request = wp_remote_get(
+    add_query_arg(
+        array(
+            'timeHash'  => rawurlencode( $moneyspace_datetime ),
+            'secreteID' => rawurlencode( $moneyspace_secret_id ),
+            'hash'      => $moneyspace_hash,
+        ),
+        'https://www.moneyspace.net/merchantapi/v1/store/obj'
+    )
+);
+$moneyspace_response = wp_remote_retrieve_body($moneyspace_request);
+
+
+$moneyspace_response_array = json_decode($moneyspace_response);
+$moneyspace_store = $moneyspace_response_array[0]->Store;
+$moneyspace_store_name = null;
+$moneyspace_store_tel = null;
+$moneyspace_store_logo = null;
+
+if ($moneyspace_store) {
+    $moneyspace_store_name = $moneyspace_store[0]->name;
+    $moneyspace_store_tel = $moneyspace_store[0]->logo;
+    $moneyspace_store_logo = $moneyspace_store[0]->telephone;
+}
+
+$moneyspace_log = new Mslogs();
+$moneyspace_logs = $moneyspace_log->get();
 
 
 function moneyspace_ca_get_woo_version_number()

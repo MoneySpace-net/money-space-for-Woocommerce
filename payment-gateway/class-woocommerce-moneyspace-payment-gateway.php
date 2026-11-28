@@ -48,8 +48,7 @@ class MNS_Payment_Gateway extends WC_Payment_Gateway
             ));
 
         if (is_wp_error($response)) {
-            $log_body = function_exists('moneyspace_filter_sensitive_data') ? moneyspace_filter_sensitive_data($ms_body) : $ms_body;
-            (new Mslogs())->insert($response->get_error_message(), 1, 'Create Link Payment (HTTP error)', gmdate("Y-m-d H:i:s"), json_encode($log_body));
+            moneyspace_log_api_result( 1, 'Create Link Payment (HTTP error)', $order_id, $ms_body['amount'] ?? '', $response->get_error_message() );
             wc_add_notice('Error : ' . MONEYSPACE_NOTICE_ERROR_SETUP, 'error');
             return;
         }

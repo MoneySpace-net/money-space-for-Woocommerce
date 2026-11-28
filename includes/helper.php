@@ -34,18 +34,137 @@ function moneyspace_mask_card_data($card_data) {
 }
 
 /**
- * Remove sensitive payment data from arrays before logging
- * PCI DSS compliance - never log full card numbers or CVV
+ * Reduce a payload to the fields that may be written to the debug log.
+ *
+ * Allow-list: only the order ID, amount and API status are kept. Customer
+ * details, card data, credentials and return URLs are always dropped.
+ *
+ * @param array $data Payload.
+ * @return array
  */
-function moneyspace_filter_sensitive_data($data) {
-    $sensitive_keys = [
-        'cardNumber', 'cardnumber', 'card_number',
-        'cardCVV', 'cardcvv', 'cvv', 'cvc', 'security_code',
-        'card_cvv', 'card_cvc',
-        'secret_id', 'secret_key'
-    ];
-    
-    return array_diff_key($data, array_flip($sensitive_keys));
+function moneyspace_filter_sensitive_data( $data ) {
+    if ( ! is_array( $data ) ) {
+        return array();
+    }
+
+    return array_intersect_key( $data, array_flip( array( 'order_id', 'amount', 'status' ) ) );
+}
+
+/**
+ * Get the MoneySpace API credentials from the card gateway settings.
+ *
+ * Reads the registered gateways rather than only the enabled ones, so the
+ * credentials are found even when the card payment method is turned off.
+ *
+ * @return array{secret_id: string, secret_key: string}
+ */
+function moneyspace_get_credentials() {
+    $credentials = array(
+        'secret_id'  => '',
+        'secret_key' => '',
+    );
+
+    if ( ! class_exists( 'WC_Payment_Gateways' ) ) {
+        return $credentials;
+    }
+
+    $gateway_id = defined( 'MONEYSPACE_ID' ) ? MONEYSPACE_ID : 'moneyspace';
+    $gateways   = WC_Payment_Gateways::instance()->payment_gateways();
+    if ( empty( $gateways[ $gateway_id ] ) || ! is_array( $gateways[ $gateway_id ]->settings ) ) {
+        return $credentials;
+    }
+
+    $settings = $gateways[ $gateway_id ]->settings;
+    foreach ( array_keys( $credentials ) as $field ) {
+        $credentials[ $field ] = isset( $settings[ $field ] ) ? trim( (string) $settings[ $field ] ) : '';
+    }
+
+    return $credentials;
+}
+
+/**
+ * Read the status field from a MoneySpace API response body.
+ *
+ * @param string $body Raw response body.
+ * @return string
+ */
+function moneyspace_api_status_from_body( $body ) {
+    $decoded = json_decode( (string) $body );
+    if ( is_array( $decoded ) && isset( $decoded[0]->status ) && is_scalar( $decoded[0]->status ) ) {
+        return (string) $decoded[0]->status;
+    }
+
+    return 'invalid response';
+}
+
+/**
+ * Write a debug log entry that holds only the order ID, amount and API status.
+ *
+ * @param int    $type        Log type shown on the diagnostics page.
+ * @param string $description Short description of the API call.
+ * @param int    $order_id    WooCommerce order ID.
+ * @param mixed  $amount      Order amount.
+ * @param string $api_status  Status returned by the API, or the HTTP error.
+ * @return void
+ */
+function moneyspace_log_api_result( $type, $description, $order_id, $amount, $api_status ) {
+    if ( ! class_exists( '\MoneySpace\Mslogs' ) ) {
+        return;
+    }
+
+    $entry = moneyspace_filter_sensitive_data(
+        array(
+            'order_id' => absint( $order_id ),
+            'amount'   => is_numeric( $amount ) ? round( (float) $amount, 2 ) : '',
+            'status'   => substr( sanitize_text_field( (string) $api_status ), 0, 200 ),
+        )
+    );
+
+    ( new \MoneySpace\Mslogs() )->insert( $entry['status'], $type, $description, gmdate( 'Y-m-d H:i:s' ), wp_json_encode( $entry ) );
+}
+
+/**
+ * Whether the datetime parameter of a diagnostics (/ms/info) link is recent.
+ *
+ * Accepts YmdHis, a Unix timestamp, or any format strtotime() understands.
+ * Timestamps without a timezone are checked as both UTC and Asia/Bangkok.
+ *
+ * @param string $datetime Value of the datetime query parameter.
+ * @return bool
+ */
+function moneyspace_info_datetime_is_fresh( $datetime ) {
+    $datetime = trim( (string) $datetime );
+    if ( '' === $datetime ) {
+        return false;
+    }
+
+    $max_age    = 5 * MINUTE_IN_SECONDS;
+    $max_future = 2 * MINUTE_IN_SECONDS; // Clock drift between servers.
+    $now        = time();
+    $timestamps = array();
+
+    if ( preg_match( '/^\d{10}$/', $datetime ) ) {
+        $timestamps[] = (int) $datetime;
+    } else {
+        foreach ( array( 'UTC', 'Asia/Bangkok' ) as $timezone ) {
+            $zone   = new DateTimeZone( $timezone );
+            $parsed = preg_match( '/^\d{14}$/', $datetime )
+                ? DateTime::createFromFormat( 'YmdHis', $datetime, $zone )
+                : date_create( $datetime, $zone );
+            if ( $parsed ) {
+                $timestamps[] = $parsed->getTimestamp();
+            }
+        }
+    }
+
+    foreach ( $timestamps as $timestamp ) {
+        $age = $now - $timestamp;
+        if ( $age <= $max_age && $age >= -$max_future ) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 /**
