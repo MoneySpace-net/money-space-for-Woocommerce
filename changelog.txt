@@ -13,6 +13,12 @@
 * Security: Removed TMW API request/response diagnostic logging from production payment flows
 * Security: Removed unused legacy code (an orphaned script and related translation strings) that could collect raw credit card numbers/CVV directly in a form - not used by the live checkout flow, removed to reduce PCI compliance scope
 
+= 3.1.5 - 2026-11-28 =
+* Improve: Stricter request validation on the QR payment cancel route and the diagnostics page
+* Improve: Debug log now stores only the order ID, amount and API status
+* Improve: Existing debug log entries are cleared on update, and new entries are removed after 30 days
+* Compatibility: QR cancel route reads order data through WooCommerce order APIs (HPOS)
+
 = 3.1.4 - 2026-10-31 =
 * Fix: QR payment polling now sends successful payments through the browser return handler instead of a failing server-side localhost request
 * Fix: Preserve the CheckOrderID status-check flow and response format on the payment return route

@@ -13,10 +13,14 @@ $moneyspace_auto_check_result_time = ! empty( $moneyspace_payment_gateway_qr->se
     : 2000;
 $moneyspace_enable_auto_check_result = $moneyspace_payment_gateway_qr->settings['enable_auto_check_result'];
 $moneyspace_order_key = $moneyspace_order ? (string) $moneyspace_order->get_order_key() : '';
+// Raw (unescaped) URL: it is JSON-encoded into inline JS below, so
+// wp_nonce_url()'s &amp; encoding would break the query string.
 $moneyspace_cancel_url = add_query_arg(
-    'key',
-    $moneyspace_order_key,
-    trailingslashit(get_site_url()) . 'ms/cancel/' . $moneyspace_order_id
+    array(
+        'key'      => $moneyspace_order_key,
+        'ms_nonce' => wp_create_nonce( 'moneyspace_cancel_' . $moneyspace_order_id ),
+    ),
+    trailingslashit( get_site_url() ) . 'ms/cancel/' . $moneyspace_order_id
 );
 $moneyspace_check_url = add_query_arg(
     'key',

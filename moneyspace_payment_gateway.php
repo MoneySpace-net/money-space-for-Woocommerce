@@ -126,6 +126,9 @@ class MoneySpacePayment {
             MoneySpacePayment::Import('includes/ms_log.php');
             MoneySpacePayment::Import('includes/jwt.php');
 
+            add_action(Mslogs::CLEANUP_HOOK, array(Mslogs::class, 'delete_expired_rows'));
+            Mslogs::maybe_upgrade();
+
             add_action('init', array(MNS_Router_Utility::class, 'init'), -100, 0);
             add_action(MNS_Router_Utility::MONEYSPACE_PLUGIN_INIT_HOOK, array(MNS_Router_Page::class, 'init'), 0, 0);
             add_action(MNS_Router_Utility::MONEYSPACE_PLUGIN_INIT_HOOK, array(MNS_Router::class, 'init'), 1, 0);
@@ -228,3 +231,7 @@ class MoneySpacePayment {
 }
 
 MoneySpacePayment::Factory()->Initialize();
+
+register_deactivation_hook(__FILE__, function () {
+    wp_clear_scheduled_hook('moneyspace_ms_logs_cleanup');
+});

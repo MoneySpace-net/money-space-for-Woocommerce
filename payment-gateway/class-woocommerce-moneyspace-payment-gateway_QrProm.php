@@ -56,8 +56,7 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
 
         if (is_wp_error($response)) {
             if (defined('WP_DEBUG') && WP_DEBUG) {
-                $log_body = function_exists('moneyspace_filter_sensitive_data') ? moneyspace_filter_sensitive_data($ms_body) : $ms_body;
-                (new Mslogs())->insert($response->get_error_message(), 3, 'Create Transaction QR (HTTP error)', $dt->format("Y-m-d H:i:s"), json_encode($log_body));
+                moneyspace_log_api_result( 3, 'Create Transaction QR (HTTP error)', $order_id, $ms_body['amount'] ?? '', $response->get_error_message() );
             }
             wc_add_notice(MONEYSPACE_NOTICE_ERROR_SETUP, 'error');
             return;
@@ -65,8 +64,7 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
 
         $body = wp_remote_retrieve_body($response);
         if (defined('WP_DEBUG') && WP_DEBUG) {
-            $log_body = function_exists('moneyspace_filter_sensitive_data') ? moneyspace_filter_sensitive_data($ms_body) : $ms_body;
-            (new Mslogs())->insert($body, 3, 'Create Transaction QR', $dt->format("Y-m-d H:i:s"), json_encode($log_body));
+            moneyspace_log_api_result( 3, 'Create Transaction QR', $order_id, $ms_body['amount'] ?? '', moneyspace_api_status_from_body( $body ) );
         }
 
         $data_status = json_decode($body);

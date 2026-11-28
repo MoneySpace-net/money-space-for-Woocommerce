@@ -473,6 +473,9 @@ A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure
 - 2026-11-01 : Improve shared API credential settings and QR PromptPay payment status handling
 - 2026-11-01 : Security: Remove TMW API request/response diagnostic logging from production payment flows
 - 2026-11-01 : Remove unused legacy code that could collect raw card details
+- 2026-11-28 : Version 3.1.5 - Request validation and debug log improvements
+- 2026-11-28 : Improve: Stricter request validation on the QR payment cancel route and the diagnostics page
+- 2026-11-28 : Improve: Debug log stores only the order ID, amount and API status; old entries are cleared and new ones expire after 30 days
 
 - 2026-10-31 : Version 3.1.4 - QR payment return, HPOS metadata, and webhook fixes
 - 2026-10-31 : Fix: QR payment polling now sends successful payments through the browser return handler instead of a failing server-side localhost request
