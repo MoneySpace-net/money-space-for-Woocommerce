@@ -1,0 +1,149 @@
+<?php
+/**
+ * Shared helpers for the MoneySpace smoke tests.
+ *
+ * CLI only. Never run these tests against a live store: they create and
+ * delete orders and switch the WooCommerce order storage mode.
+ *
+ * @package MoneySpace
+ */
+
+if ( PHP_SAPI !== 'cli' ) {
+	exit( 1 );
+}
+
+/**
+ * Load WordPress and refuse to continue on anything but a local site.
+ *
+ * @return void
+ */
+function mst_load_wp() {
+	$root = getenv( 'MS_WP_ROOT' ) ? getenv( 'MS_WP_ROOT' ) : dirname( __DIR__, 5 );
+	if ( ! file_exists( $root . '/wp-load.php' ) ) {
+		fwrite( STDERR, "wp-load.php not found in $root (set MS_WP_ROOT)\n" );
+		exit( 2 );
+	}
+
+	if ( ! defined( 'WP_USE_THEMES' ) ) {
+		define( 'WP_USE_THEMES', false );
+	}
+	require_once $root . '/wp-load.php';
+
+	$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+	$local = in_array( $host, array( 'localhost', '127.0.0.1' ), true )
+		|| preg_match( '/\.(test|local|localhost)$/', $host );
+	if ( ! $local && '1' !== getenv( 'MS_SMOKE_ALLOW' ) ) {
+		fwrite( STDERR, "Refusing to run on $host: smoke tests are for local sites only.\n" );
+		exit( 2 );
+	}
+
+	// Never send mail from tests.
+	add_filter( 'pre_wp_mail', '__return_true' );
+}
+
+/**
+ * Fake MoneySpace API responses and block every other outgoing request.
+ *
+ * @param array $api        Scenario per endpoint, e.g. array( 'check_payment' => 'paid' ).
+ * @param bool  $allow_self Allow requests to 127.0.0.1 (route wiring checks).
+ * @return void
+ */
+function mst_install_http_mock( array $api, $allow_self = false ) {
+	$GLOBALS['mst_calls'] = array();
+
+	add_filter(
+		'pre_http_request',
+		function ( $pre, $args, $url ) use ( $api, $allow_self ) {
+			if ( $allow_self && '127.0.0.1' === wp_parse_url( $url, PHP_URL_HOST ) ) {
+				return false;
+			}
+
+			$GLOBALS['mst_calls'][] = $url;
+
+			$reply = function ( $body, $code = 200 ) {
+				return array(
+					'headers'  => array(),
+					'body'     => is_string( $body ) ? $body : wp_json_encode( $body ),
+					'response' => array(
+						'code'    => $code,
+						'message' => 'OK',
+					),
+					'cookies'  => array(),
+					'filename' => null,
+				);
+			};
+
+			$scenario = function ( $key ) use ( $api ) {
+				return isset( $api[ $key ] ) ? $api[ $key ] : 'error';
+			};
+
+			$common = function ( $mode, $build_ok ) use ( $reply ) {
+				switch ( $mode ) {
+					case 'error':
+						return new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' );
+					case 'http500':
+						return $reply( 'Internal Server Error', 500 );
+					case 'invalid':
+						return $reply( '<html>not json</html>' );
+					default:
+						return $reply( $build_ok( $mode ) );
+				}
+			};
+
+			$status_text = array(
+				'paid'     => 'Pay Success',
+				'unpaid'   => 'Pending',
+				'cancel'   => 'Cancel',
+				'declined' => 'Fail',
+			);
+
+			$check_payment_urls = array_filter(
+				array(
+					defined( 'MONEYSPACE_CHECK_PAYMENT' ) ? MONEYSPACE_CHECK_PAYMENT : '',
+					defined( 'MONEYSPACE_API_URL_CHECK_PAYMENT' ) ? MONEYSPACE_API_URL_CHECK_PAYMENT : '',
+				)
+			);
+			if ( in_array( $url, $check_payment_urls, true ) ) {
+				return $common(
+					$scenario( 'check_payment' ),
+					function ( $mode ) use ( $status_text ) {
+						return array( array( 'transaction id' => array( 'status' => $status_text[ $mode ], 'amount' => '1.00' ) ) );
+					}
+				);
+			}
+
+			if ( defined( 'MONEYSPACE_API_URL_CHECK' ) && MONEYSPACE_API_URL_CHECK === $url ) {
+				return $common(
+					$scenario( 'check_order' ),
+					function ( $mode ) use ( $status_text ) {
+						return array( array( 'order id' => array( 'status' => $status_text[ $mode ], 'amount' => '1.00' ) ) );
+					}
+				);
+			}
+
+			if ( defined( 'MONEYSPACE_CANCEL_TRANSACTION' ) && MONEYSPACE_CANCEL_TRANSACTION === $url ) {
+				return $reply( array( array( 'status' => 'success', 'message' => 'Canceled' ) ) );
+			}
+
+			if ( 0 === strpos( $url, 'https://www.moneyspace.net/merchantapi/v1/store/obj' ) ) {
+				return $reply(
+					array(
+						array(
+							'Store' => array(
+								array(
+									'name'      => 'Smoke Test Store',
+									'logo'      => '',
+									'telephone' => '',
+								),
+							),
+						),
+					)
+				);
+			}
+
+			return new WP_Error( 'mst_blocked', 'External HTTP blocked by smoke test: ' . $url );
+		},
+		1,
+		3
+	);
+}
