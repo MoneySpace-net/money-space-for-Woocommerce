@@ -134,19 +134,20 @@ function mst_check( $id, $title, $ok, $detail = '' ) {
 }
 
 /**
- * Create a test order of 1 THB (a fee line, so stock is never touched).
+ * Create a test order (a fee line, so stock is never touched).
  *
  * @param string $status Order status without the wc- prefix.
  * @param string $method Payment method ID.
  * @param array  $meta   Order meta.
+ * @param string $amount Order total.
  * @return WC_Order
  */
-function mst_new_order( $status, $method, array $meta = array() ) {
+function mst_new_order( $status, $method, array $meta = array(), $amount = '1' ) {
 	$order = new WC_Order();
 	$fee   = new WC_Order_Item_Fee();
 	$fee->set_name( 'MoneySpace smoke test' );
-	$fee->set_amount( '1' );
-	$fee->set_total( '1' );
+	$fee->set_amount( $amount );
+	$fee->set_total( $amount );
 	$order->add_item( $fee );
 	$order->set_payment_method( $method );
 	$order->set_billing_email( 'smoke-test@example.invalid' );
@@ -336,6 +337,11 @@ function mst_suite( $mode, $view_dir, $verbose ) {
 	register_shutdown_function(
 		function () {
 			foreach ( $GLOBALS['mst_orders'] as $id ) {
+				if ( function_exists( 'moneyspace_tmw_recheck_delays' ) ) {
+					foreach ( array_keys( moneyspace_tmw_recheck_delays() ) as $i ) {
+						wp_clear_scheduled_hook( 'moneyspace_tmw_recheck', array( (int) $id, $i + 1 ) );
+					}
+				}
 				$order = wc_get_order( $id );
 				if ( $order && $order->get_meta( '_moneyspace_smoke_test' ) ) {
 					$order->delete( true );
@@ -361,6 +367,8 @@ function mst_suite( $mode, $view_dir, $verbose ) {
 	mst_suite_templates();
 	mst_suite_webhook();
 	mst_suite_tmw();
+	mst_suite_installment();
+	mst_suite_card_qr_checkout();
 	mst_suite_logs();
 }
 
@@ -957,8 +965,8 @@ function mst_suite_tmw() {
 	}
 
 	$o = $tmw( 'pending' );
-	$r = $call( 'cancel_order', $o );
-	mst_check( 'TM6', 'Cancelling an unpaid TMW order voids it at MoneySpace', mst_called( $r, $void ), mst_describe( $r ) );
+	$r = $call( 'cancel_order', $o, array( 'api' => array( 'tmw_inquiry' => 'unpaid' ) ) );
+	mst_check( 'TM6', 'Cancelling an unpaid TMW order (inquiry: unpaid) voids it at MoneySpace', mst_called( $r, $void ), mst_describe( $r ) );
 
 	$o = $tmw( 'processing', array( 'MONEYSPACE_PAYMENT_STATUS' => 'PAY_SUCCESS' ) );
 	$r = $call( 'cancel_order', $o );
@@ -1012,7 +1020,7 @@ function mst_suite_tmw_otp( callable $tmw ) {
 
 	// Receipt page: masked phone, time of the OTP, hidden restart link.
 	$o   = $tmw( 'pending', array( 'MONEYSPACE_PAYMENT_TYPE' => 'Tmw', 'MONEYSPACE_TMW_PHONE' => '0812345678' ) );
-	$r   = mst_case( array( 'call' => 'tmw_receipt', 'view' => 'tmw_receipt', 'pid' => $o->get_id() ) );
+	$r   = mst_case( array( 'call' => 'tmw_receipt', 'view' => 'tmw_receipt', 'pid' => $o->get_id(), 'api' => array( 'tmw_inquiry' => 'unpaid' ) ) );
 	$out = (string) ( $r['output'] ?? '' );
 	$a   = mst_reload( $o->get_id() );
 	mst_check(
@@ -1068,13 +1076,14 @@ function mst_suite_tmw_session( callable $tmw ) {
 	$create = moneyspace_api_v2_url( MONEYSPACE_API_V2_PATH_CREATE );
 	$do_pay = moneyspace_api_v2_url( MONEYSPACE_API_V2_PATH_DO_PAYMENT );
 	$void   = moneyspace_api_v2_url( MONEYSPACE_API_V2_PATH_VOID );
-	$page   = function ( WC_Order $order, array $get = array() ) {
+	$page   = function ( WC_Order $order, array $get = array(), array $api = array( 'tmw_inquiry' => 'unpaid' ) ) {
 		return mst_case(
 			array(
 				'call' => 'tmw_receipt',
 				'view' => 'tmw_receipt',
 				'pid'  => $order->get_id(),
 				'get'  => $get,
+				'api'  => $api,
 			)
 		);
 	};
@@ -1157,4 +1166,181 @@ function mst_suite_tmw_session( callable $tmw ) {
 	mst_case( array( 'call' => 'tmw_process_payment', 'view' => 'tmw_process_payment', 'pid' => $o->get_id(), 'post' => array( 'moneyspace_tmw_phone' => '0899999999' ) ) );
 	$s9 = $state( $o );
 	mst_check( 'TM25', 'Checking out again (e.g. another phone) -> old OTP session dropped', '' === $s9['token'] && 0 === $s9['sent_at'], wp_json_encode( $s9 ) );
+
+	// A new session must never start while the previous attempt may have been paid.
+	$expired = function () use ( $fresh, $page ) {
+		$o = $fresh();
+		$page( $o );
+		$a = mst_reload( $o->get_id() );
+		$a->update_meta_data( 'MONEYSPACE_TMW_OTP_SENT_AT', time() - 20 * MINUTE_IN_SECONDS );
+		$a->save();
+		return $o;
+	};
+	$o  = $expired();
+	$r  = $page( $o, array(), array( 'tmw_inquiry' => 'paid' ) );
+	$a  = mst_reload( $o->get_id() );
+	mst_check( 'TM26', 'Expired session that MoneySpace reports paid -> order marked paid, no void, no new session', $a->is_paid() && ! mst_called( $r, $void ) && ! mst_called( $r, $create ) && false !== strpos( (string) $r['output'], 'already been paid' ), $calls( $r ) . ' order=' . $a->get_status() );
+
+	$o  = $expired();
+	$r  = $page( $o, array(), array( 'tmw_inquiry' => 'error' ) );
+	$a  = mst_reload( $o->get_id() );
+	mst_check( 'TM27', 'Expired session, payment status unknown -> no void, no new session, order unchanged', 'pending' === $a->get_status() && ! mst_called( $r, $void ) && ! mst_called( $r, $create ), $calls( $r ) );
+
+	mst_suite_tmw_pending( $tmw );
+}
+
+/**
+ * TrueMoney Wallet: payments MoneySpace has not finished, cancellation and void.
+ *
+ * @param callable $tmw Creates a TMW test order.
+ * @return void
+ */
+function mst_suite_tmw_pending( callable $tmw ) {
+	echo "\n[TrueMoney Wallet pending payments and cancellation]\n";
+
+	$void    = moneyspace_api_v2_url( MONEYSPACE_API_V2_PATH_VOID );
+	$inquiry = moneyspace_api_v2_url( MONEYSPACE_API_V2_PATH_INQUIRY );
+	$call    = function ( $what, WC_Order $order, array $api = array(), array $extra = array() ) {
+		return mst_case( array_merge( array( 'call' => $what, 'view' => $what, 'pid' => $order->get_id(), 'api' => $api ), $extra ) );
+	};
+	$notes   = function ( WC_Order $order, $pattern ) {
+		return (bool) preg_grep( $pattern, mst_notes( $order->get_id() ) );
+	};
+
+	$o = $tmw( 'pending' );
+	$r = $call( 'cancel_order', $o, array( 'tmw_inquiry' => 'paid' ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'TM28', 'Cancelling an order MoneySpace reports paid -> not voided, merchant note added', ! mst_called( $r, $void ) && $notes( $o, '/reports this TrueMoney Wallet payment as paid/' ) && 'PAY_SUCCESS' === $a->get_meta( 'MONEYSPACE_PAYMENT_STATUS' ), mst_describe( $r, $a ) );
+
+	$o = $tmw( 'pending' );
+	$r = $call( 'cancel_order', $o, array( 'tmw_inquiry' => 'error' ) );
+	mst_check( 'TM29', 'Cancelling when the payment status is unknown -> not voided, merchant note added', ! mst_called( $r, $void ) && $notes( $o, '/was not voided because its payment status could not be confirmed/' ), mst_describe( $r ) );
+
+	foreach ( array( 'paid' => array( false, 'paid -> marked paid, not cancelled' ), 'unpaid' => array( true, 'unpaid -> cancelled' ), 'error' => array( false, 'unknown -> kept for the next run' ) ) as $mode => $expect ) {
+		$o = $tmw( 'pending' );
+		$r = $call( 'cancel_unpaid_filter', $o, array( 'tmw_inquiry' => $mode ) );
+		$a = mst_reload( $o->get_id() );
+		$ok = $expect[0] === ( $r['return'] ?? null ) && ( 'paid' !== $mode || $a->is_paid() );
+		mst_check( 'TM30', 'Auto-cancel of an unpaid order, MoneySpace says ' . $expect[1], $ok, 'cancel=' . var_export( $r['return'] ?? null, true ) . ' ' . mst_describe( $r, $a ) );
+	}
+
+	$o = mst_new_order( 'pending', MONEYSPACE_ID_TMW );
+	$r = $call( 'cancel_unpaid_filter', $o, array( 'tmw_inquiry' => 'paid' ) );
+	mst_check( 'TM31', 'Auto-cancel of a TMW order that never reached the OTP step -> cancelled, no API call', true === ( $r['return'] ?? null ) && ! mst_called( $r, $inquiry ), mst_describe( $r ) );
+
+	$o = $tmw( 'pending', array( 'MONEYSPACE_PAYMENT_TYPE' => 'Tmw', 'MONEYSPACE_TMW_OTP_TOKEN' => 'mst-otp-token', 'MONEYSPACE_TMW_OTP_SENT_AT' => time() ) );
+	$r = $call(
+		'tmw_submit_otp',
+		$o,
+		array( 'tmw_submit' => 'ok', 'tmw_inquiry' => 'unpaid' ),
+		array( 'post' => array( 'nonce' => '__NONCE__:moneyspace_tmw_otp', 'order_id' => $o->get_id(), 'order_key' => $o->get_order_key(), 'otp' => '123456' ) )
+	);
+	mst_check( 'TM32', 'OTP accepted but MoneySpace still pending -> re-check scheduled', (bool) wp_next_scheduled( 'moneyspace_tmw_recheck', array( $o->get_id(), 1 ) ), mst_describe( $r ) );
+
+	$r = $call( 'tmw_recheck', $o, array( 'tmw_inquiry' => 'paid' ), array( 'attempt' => 1 ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'TM33', 'Re-check: MoneySpace now says paid -> order paid, no further check', $a->is_paid() && ! wp_next_scheduled( 'moneyspace_tmw_recheck', array( $o->get_id(), 2 ) ), mst_describe( $r, $a ) );
+
+	$last = count( moneyspace_tmw_recheck_delays() );
+	$o    = $tmw( 'pending' );
+	$call( 'tmw_recheck', $o, array( 'tmw_inquiry' => 'unpaid' ), array( 'attempt' => 1 ) );
+	$next = (bool) wp_next_scheduled( 'moneyspace_tmw_recheck', array( $o->get_id(), 2 ) );
+	$call( 'tmw_recheck', $o, array( 'tmw_inquiry' => 'unpaid' ), array( 'attempt' => $last ) );
+	$stop = ! wp_next_scheduled( 'moneyspace_tmw_recheck', array( $o->get_id(), $last + 1 ) );
+	mst_check( 'TM34', "Re-check: still pending -> next check scheduled; stops after attempt $last", $next && $stop, 'next=' . var_export( $next, true ) . ' stop=' . var_export( $stop, true ) );
+}
+
+/**
+ * Monthly installments: data the payment page reads back.
+ *
+ * @return void
+ */
+function mst_suite_installment() {
+	echo "\n[Monthly installments]\n";
+
+	$admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
+	$o      = mst_new_order( 'pending', MONEYSPACE_ID_INSTALLMENT, array(), '3500' );
+	$r      = mst_case(
+		array(
+			'call' => 'installment_process_payment',
+			'view' => 'installment_process_payment',
+			'pid'  => $o->get_id(),
+			'user' => $admins ? (int) $admins[0] : 0,
+			'post' => array( 'selectbank' => 'KTC', 'KTC_permonths' => '3' ),
+		)
+	);
+	$a      = mst_reload( $o->get_id() );
+	$read   = function ( $order ) {
+		return moneyspace_get_order_meta( $order, 'MONEYSPACE_INSTALLMENT_BANK_TYPE' ) . '/' . moneyspace_get_order_meta( $order, 'MONEYSPACE_INSTALLMENT_MONTHS' );
+	};
+	mst_check( 'IN1', 'Checkout saves bank and months through the order API', 'success' === ( $r['return'] ?? null ) && 'KTC' === $a->get_meta( 'MONEYSPACE_INSTALLMENT_BANK_TYPE' ) && '3' === $a->get_meta( 'MONEYSPACE_INSTALLMENT_MONTHS' ) && 'Installment' === $a->get_meta( 'MONEYSPACE_PAYMENT_TYPE' ), mst_describe( $r, $a ) . ' result=' . ( $r['return'] ?? '-' ) . ' bank/months=' . $read( $a ) );
+
+	$a->set_customer_note( 'Smoke test' );
+	$a->save();
+	$b = mst_reload( $o->get_id() );
+	mst_check( 'IN2', 'Bank and months survive a later save of the order', 'KTC/3' === $read( $b ), 'bank/months=' . $read( $b ) );
+
+	// Orders placed before the update stored these with update_post_meta().
+	$old = mst_new_order( 'pending', MONEYSPACE_ID_INSTALLMENT, array(), '3500' );
+	update_post_meta( $old->get_id(), 'MONEYSPACE_INSTALLMENT_BANK_TYPE', 'BAY' );
+	update_post_meta( $old->get_id(), 'MONEYSPACE_INSTALLMENT_MONTHS', '6' );
+	$c = mst_reload( $old->get_id() );
+	mst_check( 'IN3', 'Order placed before the update (post meta) -> bank and months still read', 'BAY/6' === $read( $c ), 'bank/months=' . $read( $c ) );
+}
+
+/**
+ * Card and QR PromptPay: checkout step and payment page.
+ *
+ * @return void
+ */
+function mst_suite_card_qr_checkout() {
+	echo "\n[Card and QR PromptPay checkout]\n";
+
+	$create = MONEYSPACE_API_URL_CREATE_LINK_PAYMENT;
+	$run    = function ( $what, $gateway, WC_Order $order, array $post = array() ) {
+		return mst_case(
+			array(
+				'call'    => $what,
+				'view'    => $what . ':' . $gateway,
+				'gateway' => $gateway,
+				'pid'     => $order->get_id(),
+				'post'    => $post,
+			)
+		);
+	};
+
+	// Card.
+	$o = mst_new_order( 'pending', MONEYSPACE_ID, array( 'MONEYSPACE_TRANSACTION' => 'MSTOLD' ) );
+	$r = $run( 'gateway_process_payment', MONEYSPACE_ID, $o );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'CD1', 'Card checkout: payment type saved, old transaction cleared (order API)', 'success' === ( $r['return'] ?? null ) && 'Card' === $a->get_meta( 'MONEYSPACE_PAYMENT_TYPE' ) && '' === $a->get_meta( 'MONEYSPACE_TRANSACTION' ), mst_describe( $r, $a ) );
+
+	$r = $run( 'gateway_receipt', MONEYSPACE_ID, $o );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'CD2', 'Card payment page: transaction created and saved, customer sent to MoneySpace', mst_called( $r, $create ) && 0 === strpos( (string) $a->get_meta( 'MONEYSPACE_TRANSACTION' ), 'MSTTXN' ) && '' !== $a->get_meta( 'MONEYSPACE_TRANSACTION_ORDERID' ) && 0 === strpos( (string) ( $r['redirect'] ?? '' ), 'https://www.moneyspace.net/payment/' ), mst_describe( $r, $a ) );
+
+	// QR PromptPay.
+	$o = mst_new_order( 'pending', MONEYSPACE_ID_QRPROM );
+	$r = $run( 'gateway_process_payment', MONEYSPACE_ID_QRPROM, $o, array( 'message_qr' => 'Please gift wrap' ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'QR1', 'QR checkout: message and payment type saved through the order API', 'success' === ( $r['return'] ?? null ) && 'Please gift wrap' === $a->get_meta( 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT' ) && 'Qrnone' === $a->get_meta( 'MONEYSPACE_PAYMENT_TYPE' ), mst_describe( $r, $a ) . ' message=' . var_export( $a->get_meta( 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT' ), true ) );
+
+	$a->set_customer_note( 'Smoke test' );
+	$a->save();
+	$message = moneyspace_get_order_meta( mst_reload( $o->get_id() ), 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT' );
+	mst_check( 'QR2', 'QR message survives a later save of the order', 'Please gift wrap' === $message, 'message=' . var_export( $message, true ) );
+
+	$long = mst_new_order( 'pending', MONEYSPACE_ID_QRPROM );
+	$r    = $run( 'gateway_process_payment', MONEYSPACE_ID_QRPROM, $long, array( 'message_qr' => str_repeat( 'x', 151 ) ) );
+	mst_check( 'QR3', 'QR checkout: message over 150 characters -> rejected', 'failure' === ( $r['return'] ?? null ), mst_describe( $r ) . ' result=' . ( $r['return'] ?? '-' ) );
+
+	$r   = $run( 'gateway_receipt', MONEYSPACE_ID_QRPROM, $o );
+	$a   = mst_reload( $o->get_id() );
+	$out = (string) ( $r['output'] ?? '' );
+	mst_check(
+		'QR4',
+		'QR payment page: transaction created and saved, QR image and nonce-protected cancel link shown',
+		mst_called( $r, $create ) && 0 === strpos( (string) $a->get_meta( 'MONEYSPACE_TRANSACTION' ), 'MSTTXN' ) && false !== strpos( $out, base64_encode( 'MST-QR-IMAGE' ) ) && preg_match( '#ms\\\\?/cancel\\\\?/' . $o->get_id() . '\?[^"]*ms_nonce=#', $out ) && empty( $r['fatal'] ),
+		mst_describe( $r, $a )
+	);
 }

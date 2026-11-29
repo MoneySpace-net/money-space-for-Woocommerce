@@ -16,7 +16,9 @@
  *   post         POST parameters (slashed like a real request)
  *   call         run code instead of a view: tmw_process_payment,
  *                tmw_resolve, tmw_receipt, tmw_submit_otp, tmw_resend_otp,
- *                cancel_order
+ *                tmw_recheck (with attempt), cancel_order, cancel_unpaid_filter,
+ *                installment_process_payment (with user),
+ *                gateway_process_payment / gateway_receipt (with gateway)
  *
  * @package MoneySpace
  */
@@ -147,6 +149,29 @@ if ( ! empty( $mst_in['call'] ) ) {
 			break;
 		case 'tmw_resend_otp':
 			$mst_gateways[ MONEYSPACE_ID_TMW ]->ajax_resend_otp(); // Sends JSON and exits.
+			break;
+		case 'tmw_recheck':
+			moneyspace_tmw_recheck_order( $pid, isset( $mst_in['attempt'] ) ? (int) $mst_in['attempt'] : 1 );
+			break;
+		case 'cancel_unpaid_filter':
+			// What WooCommerce asks before auto-cancelling an unpaid order.
+			$GLOBALS['mst_result']['return'] = apply_filters( 'woocommerce_cancel_unpaid_order', true, $mst_order );
+			break;
+		case 'installment_process_payment':
+			if ( ! defined( 'REST_REQUEST' ) ) {
+				define( 'REST_REQUEST', true );
+			}
+			wp_set_current_user( isset( $mst_in['user'] ) ? (int) $mst_in['user'] : 0 );
+			$mst_return = $mst_gateways[ MONEYSPACE_ID_INSTALLMENT ]->process_payment( $pid );
+			$GLOBALS['mst_result']['return'] = isset( $mst_return['result'] ) ? $mst_return['result'] : null;
+			break;
+		case 'gateway_process_payment':
+			$mst_return = $mst_gateways[ $mst_in['gateway'] ]->process_payment( $pid );
+			$GLOBALS['mst_result']['return'] = isset( $mst_return['result'] ) ? $mst_return['result'] : null;
+			break;
+		case 'gateway_receipt':
+			$mst_gateways[ $mst_in['gateway'] ]->paymentgateway_form( $pid );
+			wp_print_footer_scripts(); // Inline QR page script.
 			break;
 		case 'cancel_order':
 			$mst_order->update_status( 'cancelled', 'Smoke test cancel.' );

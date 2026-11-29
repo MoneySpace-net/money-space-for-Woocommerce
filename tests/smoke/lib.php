@@ -127,6 +127,26 @@ function mst_install_http_mock( array $api, $allow_self = false ) {
 				);
 			}
 
+			// v1 CreateTransaction (Card, QR) and the QR image it points to.
+			if ( defined( 'MONEYSPACE_API_URL_CREATE_LINK_PAYMENT' ) && MONEYSPACE_API_URL_CREATE_LINK_PAYMENT === $url ) {
+				if ( 'error' === ( $api['create_link'] ?? 'ok' ) ) {
+					return new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' );
+				}
+				return $reply(
+					array(
+						array(
+							'status'         => 'success',
+							'transaction_ID' => 'MSTTXN' . wp_rand( 1000, 9999 ),
+							'link_payment'   => 'https://www.moneyspace.net/payment/mst-smoke-test',
+							'image_qrprom'   => 'https://www.moneyspace.net/qr/mst-smoke-test.png',
+						),
+					)
+				);
+			}
+			if ( 'https://www.moneyspace.net/qr/mst-smoke-test.png' === $url ) {
+				return $reply( 'MST-QR-IMAGE' );
+			}
+
 			if ( defined( 'MONEYSPACE_CANCEL_TRANSACTION' ) && MONEYSPACE_CANCEL_TRANSACTION === $url ) {
 				return $reply( array( array( 'status' => 'success', 'message' => 'Canceled' ) ) );
 			}
