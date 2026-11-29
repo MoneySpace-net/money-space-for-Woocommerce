@@ -67,6 +67,8 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 * Add: New TrueMoney Wallet (TMW) payment method via the MoneySpace Direct Payment API v2, with classic checkout, WooCommerce Blocks checkout, and in-page OTP confirmation
 * Add: TrueMoney Wallet transactions are voided automatically if an order is cancelled before the customer completes OTP confirmation, so dangling transactions don't linger on MoneySpace's side
 * Add: Optional sandbox/test mode for TrueMoney Wallet, configurable from the shared MoneySpace settings tab
+* Add: TrueMoney Wallet OTP step shows the masked phone number and the time of the latest OTP, and tells the customer to request a new code after a wrong OTP (Thai and English)
+* Add: Reloading the TrueMoney Wallet payment page keeps the OTP already sent instead of sending a new one; a "Start payment again" button starts a new OTP session when the current one can no longer be used
 * Improve: Secret ID and Secret Key are now configured once in a shared "MoneySpace" settings tab, used by every payment method (Card, QR PromptPay, Monthly Installments, TrueMoney Wallet) instead of only living on the Card gateway's own settings
 * Improve: Existing Secret ID/Secret Key values are migrated automatically to the new shared location - no reconfiguration needed
 * Improve: Added a show/hide toggle for the Secret Key field on the new settings tab
