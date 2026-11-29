@@ -62,7 +62,7 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 
 == Changelog ==
 
-= 3.2.0 - 2026-11-29 =
+= 3.2.0 - 2026-11-30 =
 
 * Add: New TrueMoney Wallet (TMW) payment method via the MoneySpace Direct Payment API v2, with classic checkout, WooCommerce Blocks checkout, and in-page OTP confirmation
 * Add: TrueMoney Wallet transactions are voided automatically if an order is cancelled before the customer completes OTP confirmation, so dangling transactions don't linger on MoneySpace's side
