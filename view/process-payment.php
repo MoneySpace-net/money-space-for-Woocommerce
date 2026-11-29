@@ -7,8 +7,8 @@ global $wpdb;
 global $woocommerce;
 $moneyspace_pid = isset($pid) ? absint($pid) : 0;
 $moneyspace_order = wc_get_order($moneyspace_pid);
-$moneyspace_provided_key = filter_input(INPUT_GET, 'key', FILTER_SANITIZE_STRING);
-$moneyspace_nonce = filter_input(INPUT_GET, 'ms_nonce', FILTER_SANITIZE_STRING);
+$moneyspace_provided_key = isset($_GET['key']) ? sanitize_text_field(wp_unslash($_GET['key'])) : '';
+$moneyspace_nonce = isset($_GET['ms_nonce']) ? sanitize_text_field(wp_unslash($_GET['ms_nonce'])) : '';
 $moneyspace_nonce_valid = $moneyspace_nonce ? wp_verify_nonce($moneyspace_nonce, 'moneyspace_process_payment') : false;
 $moneyspace_logger = wc_get_logger();
 
@@ -19,9 +19,27 @@ if (!$moneyspace_order || (function_exists('moneyspace_can_access_order') && !mo
 }
 
 // If a nonce is provided, ensure it is valid before proceeding with any state changes.
+// It stays optional: MoneySpace redirects the customer back here, and the
+// session cookie the nonce depends on is not always sent on that return.
 if (isset($_GET['ms_nonce']) && ! $moneyspace_nonce_valid) {
     status_header(403);
     nocache_headers();
+    exit;
+}
+
+nocache_headers();
+
+// This route only settles orders that are still waiting for a MoneySpace
+// payment. Anything else (already paid, completed, cancelled or paid with
+// another method) is left untouched.
+$moneyspace_own_gateways = array_filter(array(
+    defined('MONEYSPACE_ID') ? MONEYSPACE_ID : 'moneyspace',
+    defined('MONEYSPACE_ID_QRPROM') ? MONEYSPACE_ID_QRPROM : '',
+    defined('MONEYSPACE_ID_INSTALLMENT') ? MONEYSPACE_ID_INSTALLMENT : '',
+    defined('MONEYSPACE_ID_TMW') ? MONEYSPACE_ID_TMW : '',
+));
+if (!in_array($moneyspace_order->get_payment_method(), $moneyspace_own_gateways, true) || !$moneyspace_order->needs_payment()) {
+    wp_safe_redirect(esc_url_raw($moneyspace_order->get_checkout_order_received_url()));
     exit;
 }
 
@@ -106,8 +124,8 @@ if ($moneyspace_order && $moneyspace_pid) {
         $moneyspace_json_status = json_decode($moneyspace_response_body);
         // Add safety check for API response
         if (empty($moneyspace_json_status) || !is_array($moneyspace_json_status) || !isset($moneyspace_json_status[0])) {
-            $moneyspace_logger->error( 'MoneySpace API: Invalid response format in process-payment.php - Response: ' . $moneyspace_response_body, [ 'source' => 'moneyspace' ] );
-            $moneyspace_order->update_status("wc-failed");
+            $moneyspace_logger->error( 'MoneySpace API: Invalid response format in process-payment.php', [ 'source' => 'moneyspace' ] );
+            $moneyspace_order->add_order_note('MoneySpace status check returned an invalid response. Order status left unchanged.');
             wp_safe_redirect(esc_url_raw($moneyspace_order->get_checkout_order_received_url()));
             exit;
         }
@@ -119,13 +137,11 @@ if ($moneyspace_order && $moneyspace_pid) {
         // Additional safety check for order status
         if (empty($moneyspace_status_obj)) {
             $moneyspace_logger->error( 'MoneySpace API: No order status found in response in process-payment.php', [ 'source' => 'moneyspace' ] );
-            $moneyspace_logger->error( 'MoneySpace API: Available properties: ' . json_encode(array_keys((array)$moneyspace_response_data)), [ 'source' => 'moneyspace' ] );
-            $moneyspace_order->update_status("wc-failed");
+            $moneyspace_logger->error( 'MoneySpace API: Available properties: ' . wp_json_encode(array_keys((array)$moneyspace_response_data)), [ 'source' => 'moneyspace' ] );
+            $moneyspace_order->add_order_note('MoneySpace status check returned no order status. Order status left unchanged.');
             wp_safe_redirect(esc_url_raw($moneyspace_order->get_checkout_order_received_url()));
             exit;
         }
-
-        moneyspace_cancel_payment($moneyspace_order_id, $moneyspace_payment_gateway);
 
         // Handle different success status values based on payment type
         $moneyspace_is_payment_successful = false;
@@ -232,7 +248,8 @@ if ($moneyspace_order && $moneyspace_pid) {
             exit;
         }
     } else {
-        $moneyspace_order->update_status("wc-failed");
+        $moneyspace_logger->error( 'MoneySpace API: status check failed in process-payment.php - ' . $moneyspace_check_orderid->get_error_message(), [ 'source' => 'moneyspace' ] );
+        $moneyspace_order->add_order_note('MoneySpace status check could not be completed. Order status left unchanged.');
         wp_safe_redirect(esc_url_raw($moneyspace_order->get_checkout_order_received_url()));
         exit;
     }
