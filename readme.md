@@ -1,14 +1,12 @@
 # 🚀 MoneySpace Payment Gateway for WooCommerce
 
-[![WordPress](https://img.shields.io/badge/WordPress-6.0+-blue.svg)](https://wordpress.org/)
+[![WordPress](https://img.shields.io/badge/WordPress-4.9+-blue.svg)](https://wordpress.org/)
 [![WooCommerce](https://img.shields.io/badge/WooCommerce-8.0+-purple.svg)](https://woocommerce.com/)
-[![PHP](https://img.shields.io/badge/PHP-8.0+-777BB4.svg)](https://php.net/)
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/MoneySpace-net/money-space-for-woocommerce/actions)
+[![PHP](https://img.shields.io/badge/PHP-7.4+-777BB4.svg)](https://php.net/)
 [![License](https://img.shields.io/badge/License-GPL--2.0+-red.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-3.2.0-blue.svg)](https://github.com/MoneySpace-net/money-space-for-woocommerce/releases)
-A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure online payments through **credit cards**, **QR codes (PromptPay)**, **installment plans**, and **TrueMoney Wallet**. This plugin integrates with MoneySpace Payment Gateway to provide Thai businesses with a complete, PCI DSS-compliant payment solution.
 
-A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure online payments through **credit cards**, **QR codes (PromptPay)**, and **installment plans**. This plugin integrates with MoneySpace Payment Gateway to provide Thai businesses with a complete, PCI DSS-compliant payment solution.
+A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure online payments through **credit cards**, **QR codes (PromptPay)**, **installment plans**, and **TrueMoney Wallet**. This plugin integrates with MoneySpace Payment Gateway to provide Thai businesses with a complete, PCI DSS-compliant payment solution.
 
 ## 🎯 Features
 
@@ -16,6 +14,7 @@ A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure
 - **Credit Card Payments** - Secure 3D-secured processing for Visa, MasterCard, and local Thai cards
 - **QR Code Payments** - PromptPay integration for instant mobile banking payments
 - **Installment Plans** - Monthly installments with major Thai banks (KTC, BAY, FCY)
+- **TrueMoney Wallet** - Pay with a TrueMoney Wallet account, confirmed with an in-page OTP
 
 ### 🏗️ Modern Architecture
 - **WooCommerce Blocks** - Full support for Gutenberg block-based checkout
@@ -468,15 +467,22 @@ A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure
 # Changelog
 
 - 2026-11-29 : Version 3.2.0 - TrueMoney Wallet payment support
-- 2026-11-29 : Add TrueMoney Wallet payments through the MoneySpace Direct Payment API v2, including classic checkout, WooCommerce Blocks, and in-page OTP confirmation
-- 2026-11-29 : Add optional sandbox mode and automatic transaction voiding when an order is cancelled before OTP completion
-- 2026-11-29 : Improve shared API credential settings and QR PromptPay payment status handling
+- 2026-11-29 : Add: TrueMoney Wallet payments through the MoneySpace Direct Payment API v2, including classic checkout, WooCommerce Blocks, and in-page OTP confirmation
+- 2026-11-29 : Add: TrueMoney Wallet transactions are voided automatically if an order is cancelled before OTP confirmation
+- 2026-11-29 : Add: Optional sandbox/test mode for TrueMoney Wallet in the shared MoneySpace settings tab
+- 2026-11-29 : Improve: Secret ID and Secret Key are configured once in a shared "MoneySpace" settings tab and used by every payment method
+- 2026-11-29 : Improve: Existing Secret ID/Secret Key values are migrated automatically - no reconfiguration needed
+- 2026-11-29 : Improve: Show/hide toggle for the Secret Key field
+- 2026-11-29 : Improve: Reduced duplicated code across all four payment gateway classes
 - 2026-11-29 : Improve: Stricter request validation on the QR payment cancel route and the diagnostics page
 - 2026-11-29 : Improve: Payment return page only updates orders still awaiting payment and no longer marks orders failed when the status check cannot be completed
-- 2026-11-29 : Improve: Debug log stores only the order ID, amount and API status; old entries are cleared and new ones expire after 30 days
+- 2026-11-29 : Improve: Debug log stores only the order ID, amount and API status; old entries are cleared on update and new ones expire after 30 days
+- 2026-11-29 : Compatibility: QR cancel route reads order data through WooCommerce order APIs (HPOS)
 - 2026-11-29 : Dev: Plugin files renamed to follow WordPress file naming conventions
-- 2026-11-29 : Security: Remove TMW API request/response diagnostic logging from production payment flows
-- 2026-11-29 : Remove unused legacy code that could collect raw card details
+- 2026-11-29 : Fix: QR PromptPay gateway now reads its own "order status after payment" and template settings instead of the Card gateway's
+- 2026-11-29 : Fix: QR PromptPay orders no longer get stuck "pending" after a successful payment
+- 2026-11-29 : Security: Removed TMW API request/response diagnostic logging from production payment flows
+- 2026-11-29 : Security: Removed unused legacy code that could collect raw card details
 
 - 2026-10-31 : Version 3.1.4 - QR payment return, HPOS metadata, and webhook fixes
 - 2026-10-31 : Fix: QR payment polling now sends successful payments through the browser return handler instead of a failing server-side localhost request
