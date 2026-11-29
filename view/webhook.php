@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- External webhook uses HMAC signature verification instead of nonces.
 $moneyspace_get_post_value = static function ($key) {
     // Raw value: it is part of the signed string, so it must not be altered.
-    // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+    // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.NonceVerification.Missing -- Signed with HMAC, verified below.
     $value = isset($_POST[$key]) ? wp_unslash($_POST[$key]) : '';
     return is_string($value) ? $value : '';
 };
