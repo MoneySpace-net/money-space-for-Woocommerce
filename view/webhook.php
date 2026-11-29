@@ -4,7 +4,9 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- External webhook uses HMAC signature verification instead of nonces.
 $moneyspace_get_post_value = static function ($key) {
-    $value = filter_input(INPUT_POST, $key, FILTER_UNSAFE_RAW);
+    // Raw value: it is part of the signed string, so it must not be altered.
+    // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+    $value = isset($_POST[$key]) ? wp_unslash($_POST[$key]) : '';
     return is_string($value) ? $value : '';
 };
 
@@ -32,7 +34,7 @@ $moneyspace_payment_gateways = WC_Payment_Gateways::instance()->payment_gateways
 $moneyspace_payment_gateway = $moneyspace_payment_gateways[$moneyspace_payment_gateway_id] ?? null;
 $moneyspace_payment_gateway_qr = $moneyspace_payment_gateways[$moneyspace_payment_gateway_qr_id] ?? null;
 $moneyspace_payment_gateway_installment = $moneyspace_payment_gateways[$moneyspace_payment_gateway_installment_id] ?? null;
-$moneyspace_secret_key = $moneyspace_payment_gateway->settings['secret_key'] ?? '';
+$moneyspace_secret_key = (string) moneyspace_get_secret_key();
 if ('' === $moneyspace_secret_key) {
     return;
 }

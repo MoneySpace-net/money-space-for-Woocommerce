@@ -193,10 +193,11 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             );
         }
 
-        delete_post_meta($order_id, 'MONEYSPACE_TRANSACTION');
-        delete_post_meta($order_id, 'MONEYSPACE_QR_URL');
-        update_post_meta($order_id, 'MONEYSPACE_PAYMENT_TYPE', "Tmw");
-        update_post_meta($order_id, 'MONEYSPACE_TMW_PHONE', $phone);
+        $order->delete_meta_data('MONEYSPACE_TRANSACTION');
+        $order->delete_meta_data('MONEYSPACE_QR_URL');
+        $order->update_meta_data('MONEYSPACE_PAYMENT_TYPE', 'Tmw');
+        $order->update_meta_data('MONEYSPACE_TMW_PHONE', $phone);
+        $order->save();
 
         return $this->_process_external_payment($order);
     }
@@ -217,7 +218,7 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         $items = $order->get_items();
         $order_amount = round($order->get_total(), 2);
         $items_msg = moneyspace_set_item_message($items);
-        $phone = get_post_meta($order_id, 'MONEYSPACE_TMW_PHONE', true);
+        $phone = (string) $order->get_meta('MONEYSPACE_TMW_PHONE', true);
 
         $return_url = add_query_arg(
             'key',
@@ -296,8 +297,9 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         $token = $create_json->token;
 
         // Persist the orderId used to sign this JWT so status inquiry can look it up later.
-        update_post_meta($order_id, 'MONEYSPACE_TRANSACTION_ORDERID', $ms_order_id);
-        update_post_meta($order_id, 'MONEYSPACE_TMW_TOKEN', $token);
+        $order->update_meta_data('MONEYSPACE_TRANSACTION_ORDERID', $ms_order_id);
+        $order->update_meta_data('MONEYSPACE_TMW_TOKEN', $token);
+        $order->save();
 
         // Fetch payment options as part of the documented Direct Payment API flow.
         $options_response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_OPTIONS), array(
@@ -337,7 +339,8 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
 
         // This token is distinct from the create-step token; it authenticates the
         // resend-otp / submit-otp calls only.
-        update_post_meta($order_id, 'MONEYSPACE_TMW_OTP_TOKEN', $do_payment_json->token);
+        $order->update_meta_data('MONEYSPACE_TMW_OTP_TOKEN', $do_payment_json->token);
+        $order->save();
 
         $this->render_otp_form($order);
     }
@@ -509,7 +512,7 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             wp_send_json_error(array('message' => __('Please enter a valid OTP.', 'money-space')));
         }
 
-        $otp_token = get_post_meta($order_id, 'MONEYSPACE_TMW_OTP_TOKEN', true);
+        $otp_token = $order->get_meta('MONEYSPACE_TMW_OTP_TOKEN', true);
         if (empty($otp_token)) {
             wp_send_json_error(array('message' => __('Payment session expired. Please try again.', 'money-space')));
         }
@@ -560,7 +563,7 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             wp_send_json_error(array('message' => __('Invalid order.', 'money-space')));
         }
 
-        $otp_token = get_post_meta($order_id, 'MONEYSPACE_TMW_OTP_TOKEN', true);
+        $otp_token = $order->get_meta('MONEYSPACE_TMW_OTP_TOKEN', true);
         if (empty($otp_token)) {
             wp_send_json_error(array('message' => __('Payment session expired. Please try again.', 'money-space')));
         }
