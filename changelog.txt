@@ -1,6 +1,6 @@
 == Changelog ==
 
-= 3.2.0 - 2026-11-01 =
+= 3.2.0 - 2026-11-29 =
 * Add: New TrueMoney Wallet (TMW) payment method via the MoneySpace Direct Payment API v2, with classic checkout, WooCommerce Blocks checkout, and in-page OTP confirmation
 * Add: TrueMoney Wallet transactions are voided automatically if an order is cancelled before the customer completes OTP confirmation, so dangling transactions don't linger on MoneySpace's side
 * Add: Optional sandbox/test mode for TrueMoney Wallet, configurable from the shared MoneySpace settings tab
@@ -8,16 +8,15 @@
 * Improve: Existing Secret ID/Secret Key values are migrated automatically to the new shared location - no reconfiguration needed
 * Improve: Added a show/hide toggle for the Secret Key field on the new settings tab
 * Improve: Reduced duplicated code across all four payment gateway classes
+* Improve: Stricter request validation on the QR payment cancel route and the diagnostics page
+* Improve: The payment return page only updates orders that are still awaiting payment, and no longer marks an order as failed when the payment status check cannot be completed
+* Improve: Debug log now stores only the order ID, amount and API status; existing entries are cleared on update and new entries are removed after 30 days
+* Compatibility: QR cancel route reads order data through WooCommerce order APIs (HPOS)
+* Dev: Plugin files renamed to follow WordPress file naming conventions
 * Fix: QR PromptPay gateway was reading its "order status after payment" and template settings from the Card gateway's settings instead of its own
 * Fix: QR PromptPay orders could get stuck "pending" even after a successful payment, because status confirmation relied on an unreliable request the site made to itself; it's now confirmed directly and reliably
 * Security: Removed TMW API request/response diagnostic logging from production payment flows
 * Security: Removed unused legacy code (an orphaned script and related translation strings) that could collect raw credit card numbers/CVV directly in a form - not used by the live checkout flow, removed to reduce PCI compliance scope
-
-= 3.1.5 - 2026-11-28 =
-* Improve: Stricter request validation on the QR payment cancel route and the diagnostics page
-* Improve: Debug log now stores only the order ID, amount and API status
-* Improve: Existing debug log entries are cleared on update, and new entries are removed after 30 days
-* Compatibility: QR cancel route reads order data through WooCommerce order APIs (HPOS)
 
 = 3.1.4 - 2026-10-31 =
 * Fix: QR payment polling now sends successful payments through the browser return handler instead of a failing server-side localhost request

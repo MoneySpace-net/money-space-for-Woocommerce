@@ -467,15 +467,16 @@ A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure
 
 # Changelog
 
-- 2026-11-01 : Version 3.2.0 - TrueMoney Wallet payment support
-- 2026-11-01 : Add TrueMoney Wallet payments through the MoneySpace Direct Payment API v2, including classic checkout, WooCommerce Blocks, and in-page OTP confirmation
-- 2026-11-01 : Add optional sandbox mode and automatic transaction voiding when an order is cancelled before OTP completion
-- 2026-11-01 : Improve shared API credential settings and QR PromptPay payment status handling
-- 2026-11-01 : Security: Remove TMW API request/response diagnostic logging from production payment flows
-- 2026-11-01 : Remove unused legacy code that could collect raw card details
-- 2026-11-28 : Version 3.1.5 - Request validation and debug log improvements
-- 2026-11-28 : Improve: Stricter request validation on the QR payment cancel route and the diagnostics page
-- 2026-11-28 : Improve: Debug log stores only the order ID, amount and API status; old entries are cleared and new ones expire after 30 days
+- 2026-11-29 : Version 3.2.0 - TrueMoney Wallet payment support
+- 2026-11-29 : Add TrueMoney Wallet payments through the MoneySpace Direct Payment API v2, including classic checkout, WooCommerce Blocks, and in-page OTP confirmation
+- 2026-11-29 : Add optional sandbox mode and automatic transaction voiding when an order is cancelled before OTP completion
+- 2026-11-29 : Improve shared API credential settings and QR PromptPay payment status handling
+- 2026-11-29 : Improve: Stricter request validation on the QR payment cancel route and the diagnostics page
+- 2026-11-29 : Improve: Payment return page only updates orders still awaiting payment and no longer marks orders failed when the status check cannot be completed
+- 2026-11-29 : Improve: Debug log stores only the order ID, amount and API status; old entries are cleared and new ones expire after 30 days
+- 2026-11-29 : Dev: Plugin files renamed to follow WordPress file naming conventions
+- 2026-11-29 : Security: Remove TMW API request/response diagnostic logging from production payment flows
+- 2026-11-29 : Remove unused legacy code that could collect raw card details
 
 - 2026-10-31 : Version 3.1.4 - QR payment return, HPOS metadata, and webhook fixes
 - 2026-10-31 : Fix: QR payment polling now sends successful payments through the browser return handler instead of a failing server-side localhost request

@@ -171,7 +171,7 @@ function mst_qr_meta( $with_transaction = true ) {
 	$meta = array(
 		'MONEYSPACE_PAYMENT_TYPE'        => 'Qrnone',
 		'MONEYSPACE_TRANSACTION_ORDERID' => 'MSTORDER' . wp_rand( 1000, 9999 ),
-		// Keys used by releases before 3.1.5, so --view-dir runs see a QR order too.
+		// Keys used by releases before 3.2.0, so --view-dir runs see a QR order too.
 		'MNS_PAYMENT_TYPE'               => 'Qrnone',
 	);
 	if ( $with_transaction ) {
