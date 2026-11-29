@@ -69,6 +69,7 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 * Add: Optional sandbox/test mode for TrueMoney Wallet, configurable from the shared MoneySpace settings tab
 * Add: TrueMoney Wallet OTP step shows the masked phone number and the time of the latest OTP, and tells the customer to request a new code after a wrong OTP (Thai and English)
 * Add: Reloading the TrueMoney Wallet payment page keeps the OTP already sent instead of sending a new one; a "Start payment again" button starts a new OTP session when the current one can no longer be used
+* Add: TrueMoney Wallet payments that MoneySpace is still processing are checked again in the background, and MoneySpace is asked before an unpaid TrueMoney Wallet order is cancelled or its transaction is voided
 * Improve: Secret ID and Secret Key are now configured once in a shared "MoneySpace" settings tab, used by every payment method (Card, QR PromptPay, Monthly Installments, TrueMoney Wallet) instead of only living on the Card gateway's own settings
 * Improve: Existing Secret ID/Secret Key values are migrated automatically to the new shared location - no reconfiguration needed
 * Improve: Added a show/hide toggle for the Secret Key field on the new settings tab
@@ -78,6 +79,8 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 * Improve: Debug log now stores only the order ID, amount and API status; existing entries are cleared on update and new entries are removed after 30 days
 * Compatibility: QR cancel route reads order data through WooCommerce order APIs (HPOS)
 * Dev: Plugin files renamed to follow WordPress file naming conventions
+* Fix: Monthly installments keep the selected bank and term on stores using HPOS (High-Performance Order Storage)
+* Fix: QR PromptPay checks the length of the newly entered message to the merchant and saves it correctly on HPOS stores
 * Fix: QR PromptPay gateway was reading its "order status after payment" and template settings from the Card gateway's settings instead of its own
 * Fix: QR PromptPay orders could get stuck "pending" even after a successful payment, because status confirmation relied on an unreliable request the site made to itself; it's now confirmed directly and reliably
 * Security: Removed TMW API request/response diagnostic logging from production payment flows
