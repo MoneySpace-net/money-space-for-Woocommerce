@@ -253,7 +253,19 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         }
 
         // Starting a new session: void the previous MoneySpace transaction first.
-        $this->end_otp_session($order);
+        $previous = $this->end_otp_session($order);
+        if ('paid' === $previous) {
+            // The earlier attempt was paid after all.
+            moneyspace_tmw_resolve_status($order);
+            wc_print_notice(esc_html(self::otp_text('MONEYSPACE_TMW_ALREADY_PAID', 'This order has already been paid.')), 'success');
+            echo '<p><a class="button" href="' . esc_url($order->get_checkout_order_received_url()) . '">' . esc_html(self::otp_text('MONEYSPACE_TMW_VIEW_ORDER', 'View order')) . '</a></p>';
+            return;
+        }
+        if ('unknown' === $previous) {
+            // Never start a second payment while the first one may have gone through.
+            wc_print_notice(esc_html(self::otp_text('MONEYSPACE_TMW_CHECK_LATER', 'We could not check your previous payment attempt. Please reload this page in a moment.')), 'error');
+            return;
+        }
 
         $ms_order_id = $order_id . "MS" . $ms_time;
 
@@ -411,19 +423,22 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
     }
 
     /**
-     * End the current OTP session: void its MoneySpace transaction (unless it
-     * was paid) and forget the OTP token.
+     * End the current OTP session: void its MoneySpace transaction (only if
+     * MoneySpace confirms it was not paid) and forget the OTP token.
      *
      * @param \WC_Order $order Order.
-     * @return void
+     * @return string Result of moneyspace_tmw_void_transaction(): voided, paid,
+     *                unknown, skipped or failed. The token is kept for paid/unknown.
      */
     private function end_otp_session($order) {
-        if ('' !== (string) $order->get_meta('MONEYSPACE_TRANSACTION_ORDERID', true) && function_exists('moneyspace_tmw_void_transaction')) {
-            moneyspace_tmw_void_transaction($order);
+        $result = function_exists('moneyspace_tmw_void_transaction') ? moneyspace_tmw_void_transaction($order) : 'skipped';
+        if ('paid' === $result || 'unknown' === $result) {
+            return $result;
         }
         $order->delete_meta_data('MONEYSPACE_TMW_OTP_TOKEN');
         $order->delete_meta_data('MONEYSPACE_TMW_OTP_SENT_AT');
         $order->save();
+        return $result;
     }
 
     /**
@@ -763,6 +778,10 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
                 if ($result['status'] === 'success' && function_exists('WC') && WC() && WC()->cart) {
                     WC()->cart->empty_cart();
                 }
+                if ($result['status'] === 'pending' && function_exists('moneyspace_tmw_schedule_recheck')) {
+                    // MoneySpace has not finished yet: check again in the background.
+                    moneyspace_tmw_schedule_recheck($order->get_id());
+                }
                 wp_send_json_success(array('redirect' => $order->get_checkout_order_received_url()));
             }
 
@@ -848,8 +867,12 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             return;
         }
 
-        if (function_exists('moneyspace_tmw_void_transaction')) {
-            moneyspace_tmw_void_transaction($order);
+        if (!function_exists('moneyspace_tmw_void_transaction')) {
+            return;
+        }
+
+        if ('paid' === moneyspace_tmw_void_transaction($order)) {
+            $order->add_order_note('MoneySpace reports this TrueMoney Wallet payment as paid, but the order was cancelled. The payment was not voided. Please review the order: restore it, or refund the customer from the MoneySpace dashboard.');
         }
     }
 

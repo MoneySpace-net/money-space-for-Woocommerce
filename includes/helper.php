@@ -358,32 +358,18 @@ function moneyspace_tmw_resolve_status($order) {
         return array('status' => null, 'raw' => null);
     }
 
-    $ms_secret_id = moneyspace_get_secret_id();
-    $ms_secret_key = moneyspace_get_secret_key();
     $order_select_tmw = $tmw_gw->settings['order_status_if_success'] ?? '';
     $tmw_stock_setting = $tmw_gw->settings['ms_stock_setting'] ?? '';
 
-    $transaction_order_id = $order->get_meta('MONEYSPACE_TRANSACTION_ORDERID', true);
-
-    $payload = function_exists('moneyspace_jwt_encode')
-        ? moneyspace_jwt_encode(array('secretId' => $ms_secret_id, 'orderId' => $transaction_order_id), $ms_secret_key)
-        : '';
-
-    $response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_INQUIRY), array(
-        'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
-        'method' => 'POST',
-        'timeout' => 120,
-        'body' => wp_json_encode(array('payload' => $payload)),
-    ));
-
-    if (is_wp_error($response)) {
+    $inquiry = moneyspace_tmw_inquiry($order);
+    if ('http' === $inquiry['error'] || 'no_transaction' === $inquiry['error']) {
         return array('status' => null, 'raw' => null);
     }
 
-    $status_obj = json_decode(wp_remote_retrieve_body($response));
-    $order_status = isset($status_obj->orderStatus) ? strtoupper((string) $status_obj->orderStatus) : '';
+    $status_obj = $inquiry['raw'];
+    $order_status = $inquiry['status'];
 
-    if (empty($status_obj) || !is_object($status_obj)) {
+    if ('invalid' === $inquiry['error']) {
         $order->add_order_note('MoneySpace TMW inquiry returned an empty or invalid response; keeping the order pending to avoid a false failure.');
         $order->update_status('wc-pending');
         return array('status' => 'pending', 'raw' => $status_obj);
@@ -433,20 +419,99 @@ function moneyspace_tmw_resolve_status($order) {
  * @param \WC_Order $order
  * @return bool True if a void was attempted and MoneySpace confirmed it.
  */
+/**
+ * Read order meta through the WooCommerce order API, falling back to post meta
+ * for orders whose data was written with update_post_meta() before 3.2.0
+ * (on HPOS stores that data is not visible through the order API).
+ *
+ * @param WC_Order $order Order.
+ * @param string   $key   Meta key.
+ * @return string
+ */
+function moneyspace_get_order_meta($order, $key) {
+    $value = $order->get_meta($key, true);
+    if ('' === $value || null === $value) {
+        $value = get_post_meta($order->get_id(), $key, true);
+    }
+    return is_scalar($value) ? (string) $value : '';
+}
+
+/**
+ * Ask MoneySpace for the state of the order's TrueMoney Wallet transaction.
+ * Does not change the order.
+ *
+ * @param WC_Order $order Order.
+ * @return array{status: string, raw: mixed, error: string} error is '' on
+ *               success, or no_transaction, http, invalid.
+ */
+function moneyspace_tmw_inquiry($order) {
+    $transaction_order_id = (string) $order->get_meta('MONEYSPACE_TRANSACTION_ORDERID', true);
+    if ('' === $transaction_order_id) {
+        return array('status' => '', 'raw' => null, 'error' => 'no_transaction');
+    }
+
+    $ms_secret_id = moneyspace_get_secret_id();
+    $ms_secret_key = moneyspace_get_secret_key();
+    $payload = function_exists('moneyspace_jwt_encode')
+        ? moneyspace_jwt_encode(array('secretId' => $ms_secret_id, 'orderId' => $transaction_order_id), $ms_secret_key)
+        : '';
+
+    $response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_INQUIRY), array(
+        'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
+        'method' => 'POST',
+        'timeout' => 120,
+        'body' => wp_json_encode(array('payload' => $payload)),
+    ));
+
+    if (is_wp_error($response)) {
+        return array('status' => '', 'raw' => null, 'error' => 'http');
+    }
+
+    $status_obj = json_decode(wp_remote_retrieve_body($response));
+    if (empty($status_obj) || !is_object($status_obj)) {
+        return array('status' => '', 'raw' => $status_obj, 'error' => 'invalid');
+    }
+
+    return array(
+        'status' => isset($status_obj->orderStatus) ? strtoupper((string) $status_obj->orderStatus) : '',
+        'raw'    => $status_obj,
+        'error'  => '',
+    );
+}
+
+/**
+ * Void the order's TrueMoney Wallet transaction at MoneySpace, but only after
+ * MoneySpace confirms it was not paid.
+ *
+ * @param WC_Order $order Order.
+ * @return string voided, paid (not voided), unknown (status could not be
+ *                confirmed, not voided), skipped (no transaction) or failed.
+ */
 function moneyspace_tmw_void_transaction($order) {
     if (!$order) {
-        return false;
+        return 'skipped';
     }
 
-    $order_id = $order->get_id();
     $transaction_order_id = $order->get_meta('MONEYSPACE_TRANSACTION_ORDERID', true);
     if (empty($transaction_order_id)) {
-        return false;
+        return 'skipped';
     }
 
-    $payment_status = $order->get_meta('MONEYSPACE_PAYMENT_STATUS', true);
-    if (in_array($payment_status, array('PAY_SUCCESS', 'CAPTURED'), true)) {
-        return false;
+    $paid_statuses = array('PAY_SUCCESS', 'CAPTURED');
+    if (in_array($order->get_meta('MONEYSPACE_PAYMENT_STATUS', true), $paid_statuses, true)) {
+        return 'paid';
+    }
+
+    // The local status can be out of date: ask MoneySpace before voiding.
+    $inquiry = moneyspace_tmw_inquiry($order);
+    if ('' !== $inquiry['error']) {
+        $order->add_order_note('MoneySpace TrueMoney Wallet transaction ' . $transaction_order_id . ' was not voided because its payment status could not be confirmed. Please check it in the MoneySpace dashboard.');
+        return 'unknown';
+    }
+    if (in_array($inquiry['status'], $paid_statuses, true)) {
+        $order->update_meta_data('MONEYSPACE_PAYMENT_STATUS', $inquiry['status']);
+        $order->save();
+        return 'paid';
     }
 
     $ms_secret_id = moneyspace_get_secret_id();
@@ -464,13 +529,89 @@ function moneyspace_tmw_void_transaction($order) {
     ));
 
     if (is_wp_error($response)) {
-        return false;
+        return 'failed';
     }
 
     $body = wp_remote_retrieve_body($response);
     $json = json_decode($body);
-    return isset($json->status) && (int) $json->status === 200;
+    return (isset($json->status) && (int) $json->status === 200) ? 'voided' : 'failed';
 }
+
+/**
+ * Minutes after OTP confirmation at which a still-pending TrueMoney Wallet
+ * payment is checked again. The last check happens before WooCommerce
+ * cancels unpaid orders (hold stock, 60 minutes by default).
+ *
+ * @return int[]
+ */
+function moneyspace_tmw_recheck_delays() {
+    return array_map('absint', (array) apply_filters('moneyspace_tmw_recheck_delays', array(2, 5, 10, 20)));
+}
+
+/**
+ * Schedule a status re-check for a TrueMoney Wallet order that MoneySpace
+ * still reports as pending.
+ *
+ * @param int $order_id Order ID.
+ * @param int $attempt  1-based attempt number.
+ * @return bool Whether a check was scheduled.
+ */
+function moneyspace_tmw_schedule_recheck($order_id, $attempt = 1) {
+    $delays = moneyspace_tmw_recheck_delays();
+    $attempt = (int) $attempt;
+    if ($attempt < 1 || $attempt > count($delays)) {
+        return false;
+    }
+
+    $args = array((int) $order_id, $attempt);
+    if (!wp_next_scheduled('moneyspace_tmw_recheck', $args)) {
+        wp_schedule_single_event(time() + $delays[$attempt - 1] * MINUTE_IN_SECONDS, 'moneyspace_tmw_recheck', $args);
+    }
+    return true;
+}
+
+/**
+ * WP-Cron: check a pending TrueMoney Wallet payment again.
+ *
+ * @param int $order_id Order ID.
+ * @param int $attempt  Attempt number.
+ * @return void
+ */
+function moneyspace_tmw_recheck_order($order_id, $attempt = 1) {
+    $order = wc_get_order($order_id);
+    if (!$order || MONEYSPACE_ID_TMW !== $order->get_payment_method() || !$order->needs_payment()) {
+        return;
+    }
+
+    $result = moneyspace_tmw_resolve_status($order);
+    if (null === $result['status'] || 'pending' === $result['status']) {
+        moneyspace_tmw_schedule_recheck($order_id, (int) $attempt + 1);
+    }
+}
+
+/**
+ * Before WooCommerce cancels an unpaid TrueMoney Wallet order, ask MoneySpace
+ * whether it was paid. Paid orders are marked paid instead of cancelled; orders
+ * whose status cannot be confirmed are kept for the next run.
+ *
+ * @param bool     $cancel Whether WooCommerce will cancel the order.
+ * @param WC_Order $order  Order.
+ * @return bool
+ */
+function moneyspace_tmw_filter_cancel_unpaid_order($cancel, $order) {
+    if (!$cancel || !$order || !defined('MONEYSPACE_ID_TMW') || MONEYSPACE_ID_TMW !== $order->get_payment_method()) {
+        return $cancel;
+    }
+    if ('' === (string) $order->get_meta('MONEYSPACE_TRANSACTION_ORDERID', true)) {
+        return $cancel; // OTP step never started: nothing to check.
+    }
+
+    $result = moneyspace_tmw_resolve_status($order);
+    return 'pending' === $result['status'];
+}
+
+add_action('moneyspace_tmw_recheck', 'moneyspace_tmw_recheck_order', 10, 2);
+add_filter('woocommerce_cancel_unpaid_order', 'moneyspace_tmw_filter_cancel_unpaid_order', 10, 2);
 
 function moneyspace_array_select_keys(array $select_keys, array $array_source) {
     $result = array();

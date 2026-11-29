@@ -137,6 +137,9 @@ define('MONEYSPACE_TMW_OTP_EXPIRED', 'This OTP has expired. Please start the pay
 define('MONEYSPACE_TMW_OTP_CONFIRMED', 'Payment confirmed, redirecting...');
 define('MONEYSPACE_TMW_OTP_NETWORK', 'Network error, please try again.');
 define('MONEYSPACE_TMW_OTP_NOT_CONFIRMED', 'Payment could not be confirmed. Please contact the store.');
+define('MONEYSPACE_TMW_ALREADY_PAID', 'This order has already been paid.');
+define('MONEYSPACE_TMW_VIEW_ORDER', 'View order');
+define('MONEYSPACE_TMW_CHECK_LATER', 'We could not check your previous payment attempt. Please reload this page in a moment.');
 
 define('MONEYSPACE_GLOBAL_SETTINGS_DESC', 'Your Secret ID and Secret Key are shared by every MoneySpace payment method below (Card, QR PromptPay, Monthly Installments, TrueMoney Wallet) - configure them once here.');
 define('MONEYSPACE_GLOBAL_SECRET_SHARED_DESC', 'Shared across all MoneySpace payment methods.');

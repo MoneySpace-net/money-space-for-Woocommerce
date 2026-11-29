@@ -208,13 +208,11 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
      */
     public function process_payment($order_id)
     {
-        $moneyspace_special_instructions_to_merchant = get_post_meta($order_id, 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT', true);
         // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verification handled by WooCommerce checkout process
         $message_qr = sanitize_text_field(wp_unslash($_POST["message_qr"] ?? ''));
-        if (strlen($moneyspace_special_instructions_to_merchant) <= 150) {
+        // Check the message the customer just entered (not a value saved earlier).
+        if (strlen($message_qr) <= 150) {
             if (get_woocommerce_currency() == "THB") {
-                update_post_meta($order_id, 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT', $message_qr);
-                delete_post_meta($order_id, 'MONEYSPACE_TRANSACTION');
                 $order = wc_get_order($order_id);
                 if (!$order) {
                     return array(
@@ -222,6 +220,8 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
                         'messages' => MONEYSPACE_NOTICE_ERROR_CONTINUE
                     );
                 }
+                // Read back on the QR page: stored through the order API (HPOS).
+                $order->update_meta_data('MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT', $message_qr);
                 $order->update_meta_data('MONEYSPACE_PAYMENT_TYPE', 'Qrnone');
                 $order->delete_meta_data('MONEYSPACE_TRANSACTION');
                 $order->save();
@@ -263,7 +263,7 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
         $moneyspace_order_select = $payment_gateway_qr->settings['order_status_if_success'];
         $moneyspace_secret_id = moneyspace_get_secret_id();
         $moneyspace_secret_key = moneyspace_get_secret_key();
-        $moneyspace_special_instructions_to_merchant = get_post_meta($order_id, 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT', true);
+        $moneyspace_special_instructions_to_merchant = moneyspace_get_order_meta($order, 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT');
 
         $moneyspace_time = $dt->format("YmdHis"); // date("YmdHis");
 

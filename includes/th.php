@@ -136,6 +136,9 @@ define('MONEYSPACE_TMW_OTP_EXPIRED', 'รหัส OTP หมดอายุแ�
 define('MONEYSPACE_TMW_OTP_CONFIRMED', 'ชำระเงินสำเร็จ กำลังไปหน้าถัดไป...');
 define('MONEYSPACE_TMW_OTP_NETWORK', 'เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
 define('MONEYSPACE_TMW_OTP_NOT_CONFIRMED', 'ไม่สามารถยืนยันการชำระเงินได้ กรุณาติดต่อร้านค้า');
+define('MONEYSPACE_TMW_ALREADY_PAID', 'คำสั่งซื้อนี้ชำระเงินเรียบร้อยแล้ว');
+define('MONEYSPACE_TMW_VIEW_ORDER', 'ดูคำสั่งซื้อ');
+define('MONEYSPACE_TMW_CHECK_LATER', 'ยังตรวจสอบการชำระเงินครั้งก่อนไม่ได้ กรุณาโหลดหน้านี้ใหม่อีกครั้งในอีกสักครู่');
 
 define('MONEYSPACE_GLOBAL_SETTINGS_DESC', 'Secret ID และ Secret Key ของท่านใช้ร่วมกันสำหรับทุกช่องทางการชำระเงินของ MoneySpace (บัตรเครดิต, QR PromptPay, ผ่อนชำระรายเดือน, ทรูมันนี่ วอลเล็ท) กรุณาตั้งค่าที่นี่เพียงครั้งเดียว');
 define('MONEYSPACE_GLOBAL_SECRET_SHARED_DESC', 'ใช้ร่วมกันสำหรับทุกช่องทางการชำระเงินของ MoneySpace');

@@ -206,7 +206,7 @@ if ($moneyspace_order && $moneyspace_pid) {
             // For installment payments, redirect back to complete the payment
             if ($moneyspace_payment_type == "Installment") {
                 // Check if we have a payment link in the transaction data
-                $moneyspace_payment_link = get_post_meta($moneyspace_order_id, 'MONEYSPACE_PAYMENT_LINK', true);
+                $moneyspace_payment_link = moneyspace_get_order_meta($moneyspace_order, 'MONEYSPACE_PAYMENT_LINK');
                 if (!empty($moneyspace_payment_link)) {
                     $moneyspace_allowed_host = wp_parse_url($moneyspace_payment_link, PHP_URL_HOST);
                     if (!empty($moneyspace_allowed_host)) {

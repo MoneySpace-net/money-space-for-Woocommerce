@@ -234,4 +234,5 @@ MoneySpacePayment::Factory()->Initialize();
 
 register_deactivation_hook(__FILE__, function () {
     wp_clear_scheduled_hook('moneyspace_ms_logs_cleanup');
+    wp_unschedule_hook('moneyspace_tmw_recheck');
 });
