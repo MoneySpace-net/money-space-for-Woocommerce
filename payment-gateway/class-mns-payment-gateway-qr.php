@@ -101,7 +101,7 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
         $items = $order->get_items();
 
         $template = $payment_gateway_qr->settings['template'] ?? 'template_1';
-        $chooseTemplate = $template == 'template_1' ? 'mns_tpl_qrnone_1': 'mns_tpl_qrnone_2';
+        $chooseTemplate = $template == 'template_1' ? 'mns-tpl-qrnone-1': 'mns-tpl-qrnone-2';
         
         load_template( plugin_dir_path( __DIR__ ).'templates/qrnone/'.$chooseTemplate.'.php', false, array(
             'order_id' => $order_id,

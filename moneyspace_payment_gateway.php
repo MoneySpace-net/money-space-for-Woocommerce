@@ -33,7 +33,7 @@ use MoneySpace\Payments\MoneySpace_TMW;
 use MoneySpace\MNS_Global_Settings;
 use Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry;
 
-MoneySpacePayment::Import('MNS_Bootstrapper.php');
+MoneySpacePayment::Import('mns-bootstrapper.php');
 
 class MoneySpacePayment {
 
@@ -70,18 +70,18 @@ class MoneySpacePayment {
     public function load_MS_Payment_Gateway() {
         add_filter('woocommerce_payment_gateways', array($this, 'add_MS_Payemnt_Gateway'));
         // Trait must load before any gateway class that `use`s it.
-        MoneySpacePayment::Import('payment-gateway/MNS_Payment_Gateway_Common.trait.php');
-        MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway.php');
-        MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway_QrProm.php');
-        MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway_installment.php');
-        MoneySpacePayment::Import('payment-gateway/class-woocommerce-moneyspace-payment-gateway_TMW.php');
+        MoneySpacePayment::Import('payment-gateway/trait-mns-payment-gateway-common.php');
+        MoneySpacePayment::Import('payment-gateway/class-mns-payment-gateway.php');
+        MoneySpacePayment::Import('payment-gateway/class-mns-payment-gateway-qr.php');
+        MoneySpacePayment::Import('payment-gateway/class-mns-payment-gateway-installment.php');
+        MoneySpacePayment::Import('payment-gateway/class-mns-payment-gateway-tmw.php');
 
         MoneySpacePayment::Import('includes/helper.php');
-        MoneySpacePayment::Import('includes/MNS_Global_Settings.class.php');
+        MoneySpacePayment::Import('includes/class-mns-global-settings.php');
         MNS_Global_Settings::init();
 
         // load the base class
-        MoneySpacePayment::Import('includes/MNS_Router_Utility.class.php');
+        MoneySpacePayment::Import('includes/class-mns-router-utility.php');
 
         add_action('MoneySpaceInit', array($this, 'MNS_Router_load'));
         do_action('MoneySpaceInit');
@@ -110,20 +110,20 @@ class MoneySpacePayment {
     public function MNS_Router_load()
     {
         // load the base class
-        MoneySpacePayment::Import('includes/MNS_Router_Utility.class.php');
+        MoneySpacePayment::Import('includes/class-mns-router-utility.php');
 
         if (MNS_Router_Utility::prerequisites_met(phpversion(), get_bloginfo('version'))) {
             // we can continue. Load all supporting files and hook into wordpress
-            MoneySpacePayment::Import('includes/MNS_Router.class.php');
-            MoneySpacePayment::Import('includes/MNS_Route.class.php');
-            MoneySpacePayment::Import('includes/MNS_Router_Page.class.php');
-            MoneySpacePayment::Import('router/processpayment.php');
-            MoneySpacePayment::Import('router/webhook.php');
-            MoneySpacePayment::Import('router/cancel.php');
-            MoneySpacePayment::Import('router/info.php');
-            MoneySpacePayment::Import('router/check-payment.php');
+            MoneySpacePayment::Import('includes/class-mns-router.php');
+            MoneySpacePayment::Import('includes/class-mns-route.php');
+            MoneySpacePayment::Import('includes/class-mns-router-page.php');
+            MoneySpacePayment::Import('router/class-mns-processpayment.php');
+            MoneySpacePayment::Import('router/class-mns-webhook.php');
+            MoneySpacePayment::Import('router/class-mns-cancel.php');
+            MoneySpacePayment::Import('router/class-mns-info.php');
+            MoneySpacePayment::Import('router/class-mns-checkpayment.php');
             MoneySpacePayment::Import('includes/helper.php');
-            MoneySpacePayment::Import('includes/ms_log.php');
+            MoneySpacePayment::Import('includes/class-mslogs.php');
             MoneySpacePayment::Import('includes/jwt.php');
 
             add_action(Mslogs::CLEANUP_HOOK, array(Mslogs::class, 'delete_expired_rows'));
@@ -212,10 +212,10 @@ class MoneySpacePayment {
                 }
             });
 
-			MoneySpacePayment::Import('includes/blocks/moneyspace-creditcard.php');
-            MoneySpacePayment::Import('includes/blocks/moneyspace-qrcode.php');
-            MoneySpacePayment::Import('includes/blocks/moneyspace-creditcard-installment.php');
-            MoneySpacePayment::Import('includes/blocks/moneyspace-tmw.php');
+			MoneySpacePayment::Import('includes/blocks/class-moneyspace-creditcard.php');
+            MoneySpacePayment::Import('includes/blocks/class-moneyspace-qrcode.php');
+            MoneySpacePayment::Import('includes/blocks/class-moneyspace-creditcard-installment.php');
+            MoneySpacePayment::Import('includes/blocks/class-moneyspace-tmw.php');
 
 			add_action(
 				'woocommerce_blocks_payment_method_type_registration',

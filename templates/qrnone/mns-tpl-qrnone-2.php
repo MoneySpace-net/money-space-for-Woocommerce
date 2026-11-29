@@ -69,7 +69,7 @@ $moneyspace_text_align = is_rtl() ? 'right' : 'left';
 
 <?php
 
-include_once 'qrnone_form.php';
+include_once 'qrnone-form.php';
 
 ?>
 

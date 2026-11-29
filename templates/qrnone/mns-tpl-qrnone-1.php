@@ -8,7 +8,7 @@ $moneyspace_image_qrprom = $args['image_qrprom'];
 
 $moneyspace_order = wc_get_order($moneyspace_order_id);
 
-include_once 'qrnone_form.php';
+include_once 'qrnone-form.php';
 
 wc_get_template(
     'emails/email-order-details.php',
