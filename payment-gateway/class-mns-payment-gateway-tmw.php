@@ -24,6 +24,15 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
 
     use MNS_Payment_Gateway_Common;
 
+    /**
+     * How long an OTP session is reused when the payment page is reloaded.
+     * MoneySpace accepts an OTP for 15 minutes; keep a minute of margin.
+     */
+    const OTP_SESSION_SECONDS = 840;
+
+    /** Seconds before "Resend OTP" can be used after an OTP is sent. */
+    const OTP_RESEND_COOLDOWN = 60;
+
     public $domain;
     public $instructions;
 
@@ -197,6 +206,9 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         $order->delete_meta_data('MONEYSPACE_QR_URL');
         $order->update_meta_data('MONEYSPACE_PAYMENT_TYPE', 'Tmw');
         $order->update_meta_data('MONEYSPACE_TMW_PHONE', $phone);
+        // A new checkout attempt starts a new OTP session on the payment page.
+        $order->delete_meta_data('MONEYSPACE_TMW_OTP_TOKEN');
+        $order->delete_meta_data('MONEYSPACE_TMW_OTP_SENT_AT');
         $order->save();
 
         return $this->_process_external_payment($order);
@@ -232,6 +244,16 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             echo esc_html("Error : " . MONEYSPACE_NOTICE_ERROR_CONTINUE);
             return;
         }
+
+        // Reloading the page must not send a new OTP: the code already sent by
+        // SMS would stop working. Reuse the session while it is still valid.
+        if (!$this->restart_requested($order) && $this->has_active_otp_session($order)) {
+            $this->render_otp_form($order);
+            return;
+        }
+
+        // Starting a new session: void the previous MoneySpace transaction first.
+        $this->end_otp_session($order);
 
         $ms_order_id = $order_id . "MS" . $ms_time;
 
@@ -340,33 +362,200 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         // This token is distinct from the create-step token; it authenticates the
         // resend-otp / submit-otp calls only.
         $order->update_meta_data('MONEYSPACE_TMW_OTP_TOKEN', $do_payment_json->token);
+        $order->update_meta_data('MONEYSPACE_TMW_OTP_SENT_AT', time());
         $order->save();
 
         $this->render_otp_form($order);
     }
 
     /**
+     * Whether the order has an OTP session that can still be used.
+     *
+     * @param \WC_Order $order Order.
+     * @return bool
+     */
+    private function has_active_otp_session($order) {
+        $token   = (string) $order->get_meta('MONEYSPACE_TMW_OTP_TOKEN', true);
+        $sent_at = (int) $order->get_meta('MONEYSPACE_TMW_OTP_SENT_AT', true);
+
+        return '' !== $token && $sent_at > 0 && (time() - $sent_at) < self::OTP_SESSION_SECONDS;
+    }
+
+    /**
+     * Nonce action for the "Start payment again" link. It includes the current
+     * MoneySpace order ID, so reloading an old restart link does nothing once
+     * a new session has started.
+     *
+     * @param \WC_Order $order Order.
+     * @return string
+     */
+    private static function restart_nonce_action($order) {
+        return 'moneyspace_tmw_restart_' . $order->get_id() . '_' . (string) $order->get_meta('MONEYSPACE_TRANSACTION_ORDERID', true);
+    }
+
+    /**
+     * Whether this page load comes from a valid "Start payment again" link.
+     *
+     * @param \WC_Order $order Order.
+     * @return bool
+     */
+    private function restart_requested($order) {
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- verified below.
+        if (empty($_GET['ms_tmw_restart'])) {
+            return false;
+        }
+        $nonce = isset($_GET['ms_tmw_nonce']) ? sanitize_text_field(wp_unslash($_GET['ms_tmw_nonce'])) : '';
+        // phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+        return '' !== $nonce && false !== wp_verify_nonce($nonce, self::restart_nonce_action($order));
+    }
+
+    /**
+     * End the current OTP session: void its MoneySpace transaction (unless it
+     * was paid) and forget the OTP token.
+     *
+     * @param \WC_Order $order Order.
+     * @return void
+     */
+    private function end_otp_session($order) {
+        if ('' !== (string) $order->get_meta('MONEYSPACE_TRANSACTION_ORDERID', true) && function_exists('moneyspace_tmw_void_transaction')) {
+            moneyspace_tmw_void_transaction($order);
+        }
+        $order->delete_meta_data('MONEYSPACE_TMW_OTP_TOKEN');
+        $order->delete_meta_data('MONEYSPACE_TMW_OTP_SENT_AT');
+        $order->save();
+    }
+
+    /**
+     * Text for the OTP step, from the locale constants in includes/th.php / eng.php.
+     *
+     * @param string $constant Constant name.
+     * @param string $fallback English text when the constant is missing.
+     * @return string
+     */
+    private static function otp_text($constant, $fallback) {
+        return defined($constant) ? constant($constant) : $fallback;
+    }
+
+    /**
+     * Phone number with the middle digits hidden, e.g. 092-xxx-8254.
+     *
+     * @param string $phone Phone number.
+     * @return string
+     */
+    private static function mask_phone($phone) {
+        $digits = preg_replace('/\D/', '', (string) $phone);
+        if (strlen($digits) < 7) {
+            return '';
+        }
+        return substr($digits, 0, 3) . '-xxx-' . substr($digits, -4);
+    }
+
+    /**
+     * Turn a MoneySpace submit-otp / resend-otp error into what the customer
+     * should do next.
+     *
+     * @param string $api_message Message from the API.
+     * @return array{code: string, message: string, seconds?: int}
+     */
+    private static function classify_otp_error($api_message) {
+        $text = strtolower((string) $api_message);
+
+        // One wrong OTP invalidates it: the API requires a resend before the next try.
+        if (false !== strpos($text, 'requested otp is invalid') || false !== strpos($text, 'otp input limit')) {
+            return array(
+                'code'    => 'resend_required',
+                'message' => self::otp_text('MONEYSPACE_TMW_OTP_WRONG', 'Incorrect OTP. Press "Resend OTP" to get a new code, then enter the new code.'),
+            );
+        }
+
+        if (false !== strpos($text, 'otp resend limit')) {
+            return array(
+                'code'    => 'restart',
+                'message' => self::otp_text('MONEYSPACE_TMW_OTP_LIMIT', 'You have reached the OTP limit for this payment. Please start the payment again.'),
+            );
+        }
+
+        if (false !== strpos($text, 'time to resend otp has expired') || false !== strpos($text, 'used or expired')) {
+            return array(
+                'code'    => 'restart',
+                'message' => self::otp_text('MONEYSPACE_TMW_OTP_EXPIRED', 'This OTP has expired. Please start the payment again.'),
+            );
+        }
+
+        if (preg_match('/after\s+(\d+)\s*second/', $text, $match)) {
+            return array(
+                'code'    => 'wait',
+                'seconds' => (int) $match[1],
+                'message' => sprintf(self::otp_text('MONEYSPACE_TMW_OTP_RESEND_WAIT', 'Please wait %d seconds before requesting a new OTP.'), (int) $match[1]),
+            );
+        }
+
+        return array(
+            'code'    => 'error',
+            'message' => '' !== (string) $api_message ? (string) $api_message : self::otp_text('MONEYSPACE_TMW_OTP_RESEND_FAILED', 'Could not send the OTP.'),
+        );
+    }
+
+    /**
      * Render the OTP entry step and drive resend-otp / submit-otp via AJAX,
      * since MoneySpace does not provide a hosted page to redirect to for TMW.
+     *
+     * The API returns no OTP reference code, so the page shows the masked
+     * phone number and the time of the latest OTP instead. That time comes
+     * from the customer's device clock, not the site's timezone setting.
      */
     private function render_otp_form($order) {
         $order_id = $order->get_id();
         $ajax_url = admin_url('admin-ajax.php');
         $nonce = wp_create_nonce('moneyspace_tmw_otp');
         $order_key = $order->get_order_key();
+        $masked_phone = self::mask_phone($order->get_meta('MONEYSPACE_TMW_PHONE', true));
+        $sent_at = (int) $order->get_meta('MONEYSPACE_TMW_OTP_SENT_AT', true);
+        $sent_at = $sent_at > 0 ? $sent_at : time();
+        $cooldown = max(0, self::OTP_RESEND_COOLDOWN - (time() - $sent_at));
+        $restart_url = add_query_arg(
+            array(
+                'ms_tmw_restart' => 1,
+                'ms_tmw_nonce'   => wp_create_nonce(self::restart_nonce_action($order)),
+            ),
+            $order->get_checkout_payment_url(true)
+        );
+
+        $text = array(
+            'sentAt'        => self::otp_text('MONEYSPACE_TMW_OTP_SENT_AT', 'Latest OTP sent at %s'),
+            'empty'         => self::otp_text('MONEYSPACE_TMW_OTP_EMPTY', 'Please enter the OTP.'),
+            'confirmed'     => self::otp_text('MONEYSPACE_TMW_OTP_CONFIRMED', 'Payment confirmed, redirecting...'),
+            'invalid'       => self::otp_text('MONEYSPACE_TMW_OTP_INVALID', 'Invalid OTP, please try again.'),
+            'network'       => self::otp_text('MONEYSPACE_TMW_OTP_NETWORK', 'Network error, please try again.'),
+            'resent'        => self::otp_text('MONEYSPACE_TMW_OTP_RESENT', 'A new OTP has been sent.'),
+            'resendFailed'  => self::otp_text('MONEYSPACE_TMW_OTP_RESEND_FAILED', 'Could not send the OTP.'),
+            'resend'        => self::otp_text('MONEYSPACE_TMW_OTP_RESEND', 'Resend OTP'),
+        );
         ?>
         <div id="moneyspace-tmw-otp">
-            <h3><?php esc_html_e('Confirm your TrueMoney Wallet payment', 'money-space'); ?></h3>
-            <p><?php esc_html_e('An OTP has been sent to your TrueMoney Wallet registered phone number.', 'money-space'); ?></p>
+            <h3><?php echo esc_html(self::otp_text('MONEYSPACE_TMW_OTP_TITLE', 'Confirm your TrueMoney Wallet payment')); ?></h3>
+            <p>
+                <?php
+                if ('' !== $masked_phone) {
+                    echo esc_html(sprintf(self::otp_text('MONEYSPACE_TMW_OTP_SENT_TO', 'An OTP has been sent to %s.'), $masked_phone));
+                } else {
+                    echo esc_html(self::otp_text('MONEYSPACE_TMW_OTP_SENT', 'An OTP has been sent to your TrueMoney Wallet registered phone number.'));
+                }
+                ?>
+                <br />
+                <small id="moneyspace_tmw_otp_sent_at"></small>
+            </p>
             <p class="form-row form-row-wide">
-                <label for="moneyspace_tmw_otp_input"><?php esc_html_e('OTP code', 'money-space'); ?></label>
-                <input type="tel" id="moneyspace_tmw_otp_input" maxlength="8" autocomplete="one-time-code" />
+                <label for="moneyspace_tmw_otp_input"><?php echo esc_html(self::otp_text('MONEYSPACE_TMW_OTP_LABEL', 'OTP code')); ?></label>
+                <input type="tel" id="moneyspace_tmw_otp_input" maxlength="8" autocomplete="one-time-code" inputmode="numeric" />
             </p>
             <p>
-                <button type="button" id="moneyspace_tmw_otp_submit" class="button alt"><?php esc_html_e('Confirm Payment', 'money-space'); ?></button>
-                <button type="button" id="moneyspace_tmw_otp_resend" class="button"><?php esc_html_e('Resend OTP', 'money-space'); ?></button>
+                <button type="button" id="moneyspace_tmw_otp_submit" class="button alt"><?php echo esc_html(self::otp_text('MONEYSPACE_TMW_OTP_CONFIRM', 'Confirm Payment')); ?></button>
+                <button type="button" id="moneyspace_tmw_otp_resend" class="button"><?php echo esc_html($text['resend']); ?></button>
+                <a id="moneyspace_tmw_otp_restart" class="button alt" href="<?php echo esc_url($restart_url); ?>" style="display:none"><?php echo esc_html(self::otp_text('MONEYSPACE_TMW_OTP_RESTART', 'Start payment again')); ?></a>
             </p>
-            <div id="moneyspace_tmw_otp_message" role="status"></div>
+            <div id="moneyspace_tmw_otp_message" role="status" aria-live="polite"></div>
         </div>
         <script type="text/javascript">
         (function () {
@@ -374,20 +563,73 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             var nonce = <?php echo wp_json_encode( $nonce ); ?>;
             var orderId = <?php echo wp_json_encode( $order_id ); ?>;
             var orderKey = <?php echo wp_json_encode( $order_key ); ?>;
+            var text = <?php echo wp_json_encode( $text ); ?>;
+            var sentAtMs = <?php echo wp_json_encode( $sent_at * 1000 ); ?>;
+            var initialCooldown = <?php echo wp_json_encode( $cooldown ); ?>;
+            var resendCooldown = <?php echo wp_json_encode( self::OTP_RESEND_COOLDOWN ); ?>;
 
             var submitBtn = document.getElementById('moneyspace_tmw_otp_submit');
             var resendBtn = document.getElementById('moneyspace_tmw_otp_resend');
+            var restartBtn = document.getElementById('moneyspace_tmw_otp_restart');
             var input = document.getElementById('moneyspace_tmw_otp_input');
             var message = document.getElementById('moneyspace_tmw_otp_message');
+            var sentAt = document.getElementById('moneyspace_tmw_otp_sent_at');
 
-            function setMessage(text, isError) {
-                message.textContent = text || '';
+            // busy: a request is running. needsResend: the last OTP was rejected and
+            // MoneySpace requires a new one. restart: this OTP session is over.
+            var state = { busy: false, needsResend: false, restart: false, cooldown: 0 };
+            var cooldownTimer = null;
+
+            function render() {
+                submitBtn.disabled = state.busy || state.needsResend || state.restart;
+                input.disabled = state.needsResend || state.restart;
+                resendBtn.disabled = state.busy || state.restart || state.cooldown > 0;
+                resendBtn.textContent = state.cooldown > 0 ? text.resend + ' (' + state.cooldown + ')' : text.resend;
+                resendBtn.style.display = state.restart ? 'none' : '';
+                restartBtn.style.display = state.restart ? '' : 'none';
+            }
+
+            // Shown in the device's own timezone, so it matches the clock the
+            // customer sees whatever the site's timezone setting is.
+            function markSent(timestampMs) {
+                var time = new Date(timestampMs || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+                sentAt.textContent = text.sentAt.replace('%s', time);
+            }
+
+            function setMessage(value, isError) {
+                message.textContent = value || '';
                 message.style.color = isError ? '#b32d2e' : '#2e7d32';
             }
 
-            function setBusy(isBusy) {
-                submitBtn.disabled = isBusy;
-                resendBtn.disabled = isBusy;
+            function startCooldown(seconds) {
+                if (cooldownTimer) {
+                    clearInterval(cooldownTimer);
+                }
+                state.cooldown = seconds;
+                render();
+                cooldownTimer = setInterval(function () {
+                    state.cooldown -= 1;
+                    if (state.cooldown <= 0) {
+                        state.cooldown = 0;
+                        clearInterval(cooldownTimer);
+                        cooldownTimer = null;
+                    }
+                    render();
+                }, 1000);
+            }
+
+            function handleError(data, fallback) {
+                data = data || {};
+                setMessage(data.message || fallback, true);
+                if (data.code === 'resend_required') {
+                    state.needsResend = true;
+                    input.value = '';
+                } else if (data.code === 'restart') {
+                    state.restart = true;
+                } else if (data.code === 'wait' && data.seconds) {
+                    startCooldown(parseInt(data.seconds, 10));
+                }
+                render();
             }
 
             function post(action, extra) {
@@ -411,83 +653,63 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             submitBtn.addEventListener('click', function () {
                 var otp = (input.value || '').trim();
                 if (!otp) {
-                    setMessage(<?php echo wp_json_encode( __( 'Please enter the OTP.', 'money-space' ) ); ?>, true);
+                    setMessage(text.empty, true);
                     return;
                 }
 
-                setBusy(true);
+                state.busy = true;
                 setMessage('');
+                render();
 
                 post('moneyspace_tmw_submit_otp', { otp: otp }).then(function (json) {
+                    state.busy = false;
                     if (json && json.success && json.data && json.data.redirect) {
-                        setMessage(<?php echo wp_json_encode( __( 'Payment confirmed, redirecting...', 'money-space' ) ); ?>, false);
+                        setMessage(text.confirmed, false);
+                        state.restart = false;
+                        submitBtn.disabled = true;
+                        resendBtn.disabled = true;
                         window.location.href = json.data.redirect;
                         return;
                     }
-                    setBusy(false);
-                    setMessage((json && json.data && json.data.message) || <?php echo wp_json_encode( __( 'Invalid OTP, please try again.', 'money-space' ) ); ?>, true);
+                    handleError(json && json.data, text.invalid);
                 }).catch(function () {
-                    setBusy(false);
-                    setMessage(<?php echo wp_json_encode( __( 'Network error, please try again.', 'money-space' ) ); ?>, true);
+                    state.busy = false;
+                    setMessage(text.network, true);
+                    render();
                 });
             });
-
-            var resendCooldown = 0;
-            var resendTimer = null;
-            var resendLabel = <?php echo wp_json_encode( __( 'Resend OTP', 'money-space' ) ); ?>;
-
-            function tickResend() {
-                resendCooldown -= 1;
-                if (resendCooldown <= 0) {
-                    clearInterval(resendTimer);
-                    resendTimer = null;
-                    resendBtn.disabled = false;
-                    resendBtn.textContent = resendLabel;
-                    return;
-                }
-                resendBtn.textContent = resendLabel + ' (' + resendCooldown + ')';
-            }
-
-            function startResendCooldown(seconds) {
-                if (resendTimer) {
-                    clearInterval(resendTimer);
-                }
-                resendCooldown = seconds;
-                resendBtn.disabled = true;
-                resendTimer = setInterval(tickResend, 1000);
-                tickResend();
-            }
-
-            // The do-payment call already triggered the first OTP send, so start the
-            // cooldown live as soon as the form renders instead of showing a static
-            // "please wait" message the first time the customer clicks resend.
-            startResendCooldown(60);
 
             resendBtn.addEventListener('click', function () {
-                setBusy(true);
+                state.busy = true;
                 setMessage('');
+                render();
 
                 post('moneyspace_tmw_resend_otp', {}).then(function (json) {
-                    setBusy(false);
-                    submitBtn.disabled = false;
+                    state.busy = false;
                     if (json && json.success) {
-                        setMessage((json.data && json.data.message) || <?php echo wp_json_encode( __( 'A new OTP has been sent.', 'money-space' ) ); ?>, false);
-                        startResendCooldown(60);
-                    } else {
-                        var apiMessage = (json && json.data && json.data.message) || <?php echo wp_json_encode( __( 'Could not resend OTP.', 'money-space' ) ); ?>;
-                        setMessage(apiMessage, true);
-                        // Parse "...after 48 seconds" style messages to keep the countdown
-                        // in sync with the real server-side rate limit instead of guessing.
-                        var match = /after\s+(\d+)\s*second/i.exec(apiMessage);
-                        if (match) {
-                            startResendCooldown(parseInt(match[1], 10));
-                        }
+                        state.needsResend = false;
+                        input.value = '';
+                        markSent(json.data && json.data.sent_at ? json.data.sent_at * 1000 : 0);
+                        setMessage(text.resent, false);
+                        startCooldown(resendCooldown);
+                        input.focus();
+                        return;
                     }
+                    handleError(json && json.data, text.resendFailed);
                 }).catch(function () {
-                    setBusy(false);
-                    setMessage(<?php echo wp_json_encode( __( 'Network error, please try again.', 'money-space' ) ); ?>, true);
+                    state.busy = false;
+                    setMessage(text.network, true);
+                    render();
                 });
             });
+
+            // Show when the current OTP was sent; on a reload, continue its cooldown.
+            markSent(sentAtMs);
+            if (initialCooldown > 0) {
+                startCooldown(initialCooldown);
+            } else {
+                render();
+            }
         })();
         </script>
         <?php
@@ -505,16 +727,16 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         $order = wc_get_order($order_id);
 
         if (!$order || !function_exists('moneyspace_can_access_order') || !moneyspace_can_access_order($order, $order_key)) {
-            wp_send_json_error(array('message' => __('Invalid order.', 'money-space')));
+            wp_send_json_error(array('code' => 'error', 'message' => __('Invalid order.', 'money-space')));
         }
 
         if (!preg_match('/^[0-9]{4,8}$/', $otp)) {
-            wp_send_json_error(array('message' => __('Please enter a valid OTP.', 'money-space')));
+            wp_send_json_error(array('code' => 'error', 'message' => self::otp_text('MONEYSPACE_TMW_OTP_INVALID_FORMAT', 'Please enter a valid OTP.')));
         }
 
         $otp_token = $order->get_meta('MONEYSPACE_TMW_OTP_TOKEN', true);
         if (empty($otp_token)) {
-            wp_send_json_error(array('message' => __('Payment session expired. Please try again.', 'money-space')));
+            wp_send_json_error(array('code' => 'restart', 'message' => self::otp_text('MONEYSPACE_TMW_OTP_EXPIRED', 'This OTP has expired. Please start the payment again.')));
         }
 
         $response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_SUBMIT_OTP), array(
@@ -525,14 +747,16 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         ));
 
         if (is_wp_error($response)) {
-            wp_send_json_error(array('message' => __('Network error, please try again.', 'money-space')));
+            wp_send_json_error(array('code' => 'error', 'message' => self::otp_text('MONEYSPACE_TMW_OTP_NETWORK', 'Network error, please try again.')));
         }
 
         $body = wp_remote_retrieve_body($response);
         $json = json_decode($body);
         $status = isset($json->status) ? (int) $json->status : 0;
+        $api_message = isset($json->message) ? (string) $json->message : '';
 
-        if ($status === 200 || $status === 202) {
+        // Accepted, or already submitted from another tab: ask MoneySpace for the result.
+        if ($status === 200 || $status === 202 || false !== stripos($api_message, 'has submitted otp')) {
             $result = function_exists('moneyspace_tmw_resolve_status') ? moneyspace_tmw_resolve_status($order) : array('status' => null);
 
             if (in_array($result['status'], array('success', 'pending'), true)) {
@@ -542,11 +766,14 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
                 wp_send_json_success(array('redirect' => $order->get_checkout_order_received_url()));
             }
 
-            wp_send_json_error(array('message' => __('Payment could not be confirmed. Please contact support.', 'money-space')));
+            wp_send_json_error(array('code' => 'error', 'message' => self::otp_text('MONEYSPACE_TMW_OTP_NOT_CONFIRMED', 'Payment could not be confirmed. Please contact the store.')));
         }
 
-        $message = isset($json->message) ? $json->message : __('Invalid OTP, please try again.', 'money-space');
-        wp_send_json_error(array('message' => $message));
+        $error = self::classify_otp_error($api_message);
+        if ('restart' === $error['code']) {
+            $this->forget_otp_token($order);
+        }
+        wp_send_json_error($error);
     }
 
     /**
@@ -560,12 +787,12 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         $order = wc_get_order($order_id);
 
         if (!$order || !function_exists('moneyspace_can_access_order') || !moneyspace_can_access_order($order, $order_key)) {
-            wp_send_json_error(array('message' => __('Invalid order.', 'money-space')));
+            wp_send_json_error(array('code' => 'error', 'message' => __('Invalid order.', 'money-space')));
         }
 
         $otp_token = $order->get_meta('MONEYSPACE_TMW_OTP_TOKEN', true);
         if (empty($otp_token)) {
-            wp_send_json_error(array('message' => __('Payment session expired. Please try again.', 'money-space')));
+            wp_send_json_error(array('code' => 'restart', 'message' => self::otp_text('MONEYSPACE_TMW_OTP_EXPIRED', 'This OTP has expired. Please start the payment again.')));
         }
 
         $response = wp_remote_post(moneyspace_api_v2_url(MONEYSPACE_API_V2_PATH_RESEND_OTP), array(
@@ -576,7 +803,7 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         ));
 
         if (is_wp_error($response)) {
-            wp_send_json_error(array('message' => __('Network error, please try again.', 'money-space')));
+            wp_send_json_error(array('code' => 'error', 'message' => self::otp_text('MONEYSPACE_TMW_OTP_NETWORK', 'Network error, please try again.')));
         }
 
         $body = wp_remote_retrieve_body($response);
@@ -584,11 +811,30 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         $status = isset($json->status) ? (int) $json->status : 0;
 
         if ($status === 200) {
-            wp_send_json_success(array('message' => __('A new OTP has been sent.', 'money-space')));
+            $sent_at = time();
+            $order->update_meta_data('MONEYSPACE_TMW_OTP_SENT_AT', $sent_at);
+            $order->save();
+            wp_send_json_success(array('sent_at' => $sent_at));
         }
 
-        $message = isset($json->message) ? $json->message : __('Could not resend OTP.', 'money-space');
-        wp_send_json_error(array('message' => $message));
+        $error = self::classify_otp_error(isset($json->message) ? (string) $json->message : '');
+        if ('restart' === $error['code']) {
+            $this->forget_otp_token($order);
+        }
+        wp_send_json_error($error);
+    }
+
+    /**
+     * Forget an OTP token MoneySpace no longer accepts, so the next load of the
+     * payment page starts a new session instead of reusing it.
+     *
+     * @param \WC_Order $order Order.
+     * @return void
+     */
+    private function forget_otp_token($order) {
+        $order->delete_meta_data('MONEYSPACE_TMW_OTP_TOKEN');
+        $order->delete_meta_data('MONEYSPACE_TMW_OTP_SENT_AT');
+        $order->save();
     }
 
     /**

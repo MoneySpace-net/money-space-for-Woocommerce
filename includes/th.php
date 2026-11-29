@@ -116,6 +116,26 @@ define('MONEYSPACE_TYPE_PAYMENT_TMW', 'ทรูมันนี่ วอลเ�
 define('MONEYSPACE_PAY_TMW', 'ทรูมันนี่ วอลเล็ท');
 define('MONEYSPACE_TMW_PHONE_LABEL', 'หมายเลขโทรศัพท์ทรูมันนี่ วอลเล็ท');
 define('MONEYSPACE_TMW_NOTICE_PHONE_INVALID', 'กรุณากรอกหมายเลขโทรศัพท์ทรูมันนี่ วอลเล็ท ให้ถูกต้อง (10 หลัก)');
+define('MONEYSPACE_TMW_OTP_TITLE', 'ยืนยันการชำระเงินด้วยทรูมันนี่ วอลเล็ท');
+define('MONEYSPACE_TMW_OTP_SENT', 'ส่งรหัส OTP ไปยังหมายเลขที่ผูกกับทรูมันนี่ วอลเล็ทแล้ว');
+define('MONEYSPACE_TMW_OTP_SENT_TO', 'ส่งรหัส OTP ไปที่หมายเลข %s แล้ว');
+define('MONEYSPACE_TMW_OTP_SENT_AT', 'ส่งรหัส OTP ล่าสุดเมื่อ %s น.');
+define('MONEYSPACE_TMW_OTP_LABEL', 'รหัส OTP');
+define('MONEYSPACE_TMW_OTP_CONFIRM', 'ยืนยันการชำระเงิน');
+define('MONEYSPACE_TMW_OTP_RESEND', 'ขอรหัส OTP ใหม่');
+define('MONEYSPACE_TMW_OTP_RESTART', 'เริ่มชำระเงินใหม่');
+define('MONEYSPACE_TMW_OTP_EMPTY', 'กรุณากรอกรหัส OTP');
+define('MONEYSPACE_TMW_OTP_INVALID_FORMAT', 'กรุณากรอกรหัส OTP ให้ถูกต้อง');
+define('MONEYSPACE_TMW_OTP_INVALID', 'รหัส OTP ไม่ถูกต้อง');
+define('MONEYSPACE_TMW_OTP_WRONG', 'รหัส OTP ไม่ถูกต้อง กรุณากด "ขอรหัส OTP ใหม่" แล้วกรอกรหัสใหม่ที่ได้รับ');
+define('MONEYSPACE_TMW_OTP_RESENT', 'ส่งรหัส OTP ใหม่แล้ว');
+define('MONEYSPACE_TMW_OTP_RESEND_FAILED', 'ส่งรหัส OTP ไม่สำเร็จ');
+define('MONEYSPACE_TMW_OTP_RESEND_WAIT', 'กรุณารอ %d วินาทีก่อนขอรหัส OTP ใหม่');
+define('MONEYSPACE_TMW_OTP_LIMIT', 'ขอรหัส OTP ครบจำนวนครั้งแล้ว กรุณาเริ่มชำระเงินใหม่');
+define('MONEYSPACE_TMW_OTP_EXPIRED', 'รหัส OTP หมดอายุแล้ว กรุณาเริ่มชำระเงินใหม่');
+define('MONEYSPACE_TMW_OTP_CONFIRMED', 'ชำระเงินสำเร็จ กำลังไปหน้าถัดไป...');
+define('MONEYSPACE_TMW_OTP_NETWORK', 'เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+define('MONEYSPACE_TMW_OTP_NOT_CONFIRMED', 'ไม่สามารถยืนยันการชำระเงินได้ กรุณาติดต่อร้านค้า');
 
 define('MONEYSPACE_GLOBAL_SETTINGS_DESC', 'Secret ID และ Secret Key ของท่านใช้ร่วมกันสำหรับทุกช่องทางการชำระเงินของ MoneySpace (บัตรเครดิต, QR PromptPay, ผ่อนชำระรายเดือน, ทรูมันนี่ วอลเล็ท) กรุณาตั้งค่าที่นี่เพียงครั้งเดียว');
 define('MONEYSPACE_GLOBAL_SECRET_SHARED_DESC', 'ใช้ร่วมกันสำหรับทุกช่องทางการชำระเงินของ MoneySpace');
