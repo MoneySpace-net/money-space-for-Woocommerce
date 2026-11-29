@@ -46,8 +46,8 @@ Then review and commit:
 
 ### 3.2.0 only
 
-3.2.0 renames most PHP files and removes old code. After running the script, `svn status` must show
-about 27 deletions and 30 additions, including:
+3.2.0 renames most PHP files and removes old code. A test run of the script against SVN trunk (3.1.4) showed
+26 deletions, 31 additions and 14 modifications (a deleted directory counts once). The list must include:
 
 - `D` `includes/moneyspace_payment.js`, `includes/js/installment.js`, `includes/libs/vue@2/` (legacy code
   removed to reduce PCI scope: it must not stay on stores);
@@ -57,6 +57,8 @@ about 27 deletions and 30 additions, including:
 - `A` `mns-bootstrapper.php`, `includes/class-*.php`, `includes/jwt.php`, `router/class-mns-*.php`,
   `payment-gateway/class-mns-payment-gateway*.php`, `payment-gateway/trait-mns-payment-gateway-common.php`,
   `assets/js/frontend/blocks-ms-tmw.*`.
+
+The empty `assets/css/` and `languages/` directories on trunk are also deleted; nothing uses them.
 
 ## 3. GitHub
 
