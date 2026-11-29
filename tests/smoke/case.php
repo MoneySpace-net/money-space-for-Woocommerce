@@ -15,7 +15,8 @@
  *   template     render a QR template for the order instead of a view
  *   post         POST parameters (slashed like a real request)
  *   call         run code instead of a view: tmw_process_payment,
- *                tmw_resolve, cancel_order
+ *                tmw_resolve, tmw_receipt, tmw_submit_otp, tmw_resend_otp,
+ *                cancel_order
  *
  * @package MoneySpace
  */
@@ -98,7 +99,13 @@ foreach ( ( isset( $mst_in['get'] ) ? $mst_in['get'] : array() ) as $mst_key => 
 	}
 	$_GET[ $mst_key ] = $mst_value;
 }
-$_POST    = wp_slash( isset( $mst_in['post'] ) ? $mst_in['post'] : array() );
+$mst_post = isset( $mst_in['post'] ) ? $mst_in['post'] : array();
+foreach ( $mst_post as $mst_key => $mst_value ) {
+	if ( is_string( $mst_value ) && 0 === strpos( $mst_value, '__NONCE__:' ) ) {
+		$mst_post[ $mst_key ] = wp_create_nonce( substr( $mst_value, strlen( '__NONCE__:' ) ) );
+	}
+}
+$_POST    = wp_slash( $mst_post );
 $_REQUEST = array_merge( $_GET, $_POST );
 
 $pid = (int) $mst_in['pid']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the views read $pid.
@@ -131,6 +138,15 @@ if ( ! empty( $mst_in['call'] ) ) {
 		case 'tmw_resolve':
 			$mst_return = moneyspace_tmw_resolve_status( $mst_order );
 			$GLOBALS['mst_result']['return'] = $mst_return['status'];
+			break;
+		case 'tmw_receipt':
+			$mst_gateways[ MONEYSPACE_ID_TMW ]->paymentgateway_form( $pid );
+			break;
+		case 'tmw_submit_otp':
+			$mst_gateways[ MONEYSPACE_ID_TMW ]->ajax_submit_otp(); // Sends JSON and exits.
+			break;
+		case 'tmw_resend_otp':
+			$mst_gateways[ MONEYSPACE_ID_TMW ]->ajax_resend_otp(); // Sends JSON and exits.
 			break;
 		case 'cancel_order':
 			$mst_order->update_status( 'cancelled', 'Smoke test cancel.' );

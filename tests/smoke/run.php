@@ -963,4 +963,198 @@ function mst_suite_tmw() {
 	$o = $tmw( 'processing', array( 'MONEYSPACE_PAYMENT_STATUS' => 'PAY_SUCCESS' ) );
 	$r = $call( 'cancel_order', $o );
 	mst_check( 'TM7', 'Cancelling a paid TMW order does not void it', ! mst_called( $r, $void ), mst_describe( $r ) );
+
+	mst_suite_tmw_otp( $tmw );
+}
+
+/**
+ * TrueMoney Wallet OTP page and its AJAX actions.
+ *
+ * @param callable $tmw Creates a TMW test order.
+ * @return void
+ */
+function mst_suite_tmw_otp( callable $tmw ) {
+	echo "\n[TrueMoney Wallet OTP step]\n";
+
+	$otp_order = function ( $status = 'pending' ) use ( $tmw ) {
+		return $tmw(
+			$status,
+			array(
+				'MONEYSPACE_PAYMENT_TYPE'  => 'Tmw',
+				'MONEYSPACE_TMW_PHONE'     => '0812345678',
+				'MONEYSPACE_TMW_OTP_TOKEN' => 'mst-otp-token',
+			)
+		);
+	};
+	$ajax = function ( $action, WC_Order $order, array $api, array $post = array() ) {
+		$r    = mst_case(
+			array(
+				'call' => $action,
+				'view' => $action,
+				'pid'  => $order->get_id(),
+				'api'  => $api,
+				'post' => array_merge(
+					array(
+						'nonce'     => '__NONCE__:moneyspace_tmw_otp',
+						'order_id'  => $order->get_id(),
+						'order_key' => $order->get_order_key(),
+					),
+					$post
+				),
+			)
+		);
+		$json = json_decode( trim( (string) ( $r['output'] ?? '' ) ), true );
+		return array( $r, is_array( $json ) ? $json : array() );
+	};
+	$show = function ( array $json ) {
+		return 'json=' . wp_json_encode( $json );
+	};
+
+	// Receipt page: masked phone, time of the OTP, hidden restart link.
+	$o   = $tmw( 'pending', array( 'MONEYSPACE_PAYMENT_TYPE' => 'Tmw', 'MONEYSPACE_TMW_PHONE' => '0812345678' ) );
+	$r   = mst_case( array( 'call' => 'tmw_receipt', 'view' => 'tmw_receipt', 'pid' => $o->get_id() ) );
+	$out = (string) ( $r['output'] ?? '' );
+	$a   = mst_reload( $o->get_id() );
+	mst_check(
+		'TM8',
+		'OTP page shows the masked phone (081-xxx-5678), a place for the OTP time (device clock) and a hidden restart link',
+		false !== strpos( $out, '081-xxx-5678' ) && false === strpos( $out, '0812345678' ) && false !== strpos( $out, 'id="moneyspace_tmw_otp_sent_at"' ) && false !== strpos( $out, 'markSent(sentAtMs)' ) && false !== strpos( $out, 'id="moneyspace_tmw_otp_restart"' ) && empty( $r['fatal'] ),
+		mst_describe( $r )
+	);
+	mst_check( 'TM9', 'OTP token from do-payment is saved through the order API', 'mst-otp-token' === $a->get_meta( 'MONEYSPACE_TMW_OTP_TOKEN' ), 'token=' . var_export( $a->get_meta( 'MONEYSPACE_TMW_OTP_TOKEN' ), true ) );
+
+	foreach ( array( 'wrong' => 'wrong OTP', 'limit' => 'second try on a rejected OTP' ) as $mode => $label ) {
+		list( $r, $json ) = $ajax( 'tmw_submit_otp', $otp_order(), array( 'tmw_submit' => $mode ), array( 'otp' => '123456' ) );
+		mst_check( 'TM10', "Submit: $label -> customer is told to resend", false === ( $json['success'] ?? null ) && 'resend_required' === ( $json['data']['code'] ?? '' ), $show( $json ) );
+	}
+
+	list( $r, $json ) = $ajax( 'tmw_submit_otp', $otp_order(), array( 'tmw_submit' => 'expired' ), array( 'otp' => '123456' ) );
+	mst_check( 'TM11', 'Submit: expired OTP -> customer is told to start again', 'restart' === ( $json['data']['code'] ?? '' ), $show( $json ) );
+
+	foreach ( array( 'ok' => 'accepted', 'submitted' => 'already submitted in another tab' ) as $mode => $label ) {
+		$o = $otp_order();
+		list( $r, $json ) = $ajax( 'tmw_submit_otp', $o, array( 'tmw_submit' => $mode, 'tmw_inquiry' => 'paid' ), array( 'otp' => '123456' ) );
+		$a = mst_reload( $o->get_id() );
+		mst_check( 'TM12', "Submit: $label, inquiry says paid -> redirect, order paid", true === ( $json['success'] ?? null ) && ! empty( $json['data']['redirect'] ) && $a->is_paid(), $show( $json ) . ' ' . mst_describe( $r, $a ) );
+	}
+
+	list( $r, $json ) = $ajax( 'tmw_resend_otp', $otp_order(), array( 'tmw_resend' => 'ok' ) );
+	mst_check( 'TM13', 'Resend: sent -> success', true === ( $json['success'] ?? null ), $show( $json ) );
+
+	list( $r, $json ) = $ajax( 'tmw_resend_otp', $otp_order(), array( 'tmw_resend' => 'wait' ) );
+	mst_check( 'TM14', 'Resend: too soon -> wait with the seconds from MoneySpace', 'wait' === ( $json['data']['code'] ?? '' ) && 48 === ( $json['data']['seconds'] ?? 0 ), $show( $json ) );
+
+	foreach ( array( 'limit' => 'resend limit reached', 'expired' => 'resend time expired' ) as $mode => $label ) {
+		list( $r, $json ) = $ajax( 'tmw_resend_otp', $otp_order(), array( 'tmw_resend' => $mode ) );
+		mst_check( 'TM15', "Resend: $label -> customer is told to start again", 'restart' === ( $json['data']['code'] ?? '' ), $show( $json ) );
+	}
+
+	$o = $otp_order();
+	list( $r, $json ) = $ajax( 'tmw_submit_otp', $o, array( 'tmw_submit' => 'ok' ), array( 'otp' => '123456', 'order_key' => 'wc_order_wrong' ) );
+	mst_check( 'TM16', 'Submit with a wrong order key -> rejected, no API call', false === ( $json['success'] ?? null ) && ! mst_called( $r, moneyspace_api_v2_url( MONEYSPACE_API_V2_PATH_SUBMIT_OTP ) ), $show( $json ) );
+
+	mst_suite_tmw_session( $tmw );
+}
+
+/**
+ * TrueMoney Wallet: reloading the payment page reuses the OTP session.
+ *
+ * @param callable $tmw Creates a TMW test order.
+ * @return void
+ */
+function mst_suite_tmw_session( callable $tmw ) {
+	echo "\n[TrueMoney Wallet OTP session]\n";
+
+	$create = moneyspace_api_v2_url( MONEYSPACE_API_V2_PATH_CREATE );
+	$do_pay = moneyspace_api_v2_url( MONEYSPACE_API_V2_PATH_DO_PAYMENT );
+	$void   = moneyspace_api_v2_url( MONEYSPACE_API_V2_PATH_VOID );
+	$page   = function ( WC_Order $order, array $get = array() ) {
+		return mst_case(
+			array(
+				'call' => 'tmw_receipt',
+				'view' => 'tmw_receipt',
+				'pid'  => $order->get_id(),
+				'get'  => $get,
+			)
+		);
+	};
+	$state  = function ( WC_Order $order ) {
+		$a = mst_reload( $order->get_id() );
+		return array(
+			'token'    => (string) $a->get_meta( 'MONEYSPACE_TMW_OTP_TOKEN' ),
+			'sent_at'  => (int) $a->get_meta( 'MONEYSPACE_TMW_OTP_SENT_AT' ),
+			'ms_order' => (string) $a->get_meta( 'MONEYSPACE_TRANSACTION_ORDERID' ),
+		);
+	};
+	$calls  = function ( array $r ) {
+		return 'api=' . ( $r['calls'] ? implode( ',', array_map( 'basename', $r['calls'] ) ) : 'none' );
+	};
+	$fresh  = function () use ( $tmw ) {
+		return $tmw( 'pending', array( 'MONEYSPACE_PAYMENT_TYPE' => 'Tmw', 'MONEYSPACE_TMW_PHONE' => '0812345678' ) );
+	};
+
+	$o  = $fresh();
+	$r1 = $page( $o );
+	$s1 = $state( $o );
+	mst_check( 'TM17', 'First load -> new transaction, OTP sent, send time saved', mst_called( $r1, $create ) && mst_called( $r1, $do_pay ) && '' !== $s1['token'] && $s1['sent_at'] > 0, $calls( $r1 ) );
+
+	$r2 = $page( $o );
+	$s2 = $state( $o );
+	mst_check( 'TM18', 'Reload within 14 minutes -> same session, no API call, same send time', ! $r2['calls'] && $s1 === $s2 && false !== strpos( (string) $r2['output'], 'moneyspace_tmw_otp_input' ), $calls( $r2 ) );
+
+	$r3 = $page( $o, array( 'ms_tmw_restart' => '1', 'ms_tmw_nonce' => 'deadbeef00' ) );
+	mst_check( 'TM19', 'Restart link with an invalid nonce -> session kept, no API call', ! $r3['calls'] && $s1 === $state( $o ), $calls( $r3 ) );
+
+	$restart = array( 'ms_tmw_restart' => '1', 'ms_tmw_nonce' => '__NONCE__:moneyspace_tmw_restart_' . $o->get_id() . '_' . $s1['ms_order'] );
+	$a       = mst_reload( $o->get_id() );
+	$a->update_meta_data( 'MONEYSPACE_TRANSACTION_ORDERID', 'MSTOLD' . wp_rand( 1000, 9999 ) ); // Distinct from the next one.
+	$a->save();
+	$restart['ms_tmw_nonce'] = '__NONCE__:moneyspace_tmw_restart_' . $o->get_id() . '_' . $a->get_meta( 'MONEYSPACE_TRANSACTION_ORDERID' );
+	$before = $state( $o );
+	$r4     = $page( $o, $restart );
+	$s4     = $state( $o );
+	mst_check( 'TM20', '"Start payment again" -> old transaction voided, new session', mst_called( $r4, $void ) && mst_called( $r4, $create ) && $s4['ms_order'] !== $before['ms_order'], $calls( $r4 ) );
+
+	$r5 = $page( $o, $restart );
+	mst_check( 'TM21', 'Reloading the used restart link -> no new session', ! $r5['calls'] && $s4 === $state( $o ), $calls( $r5 ) );
+
+	$a = mst_reload( $o->get_id() );
+	$a->update_meta_data( 'MONEYSPACE_TMW_OTP_SENT_AT', time() - 20 * MINUTE_IN_SECONDS );
+	$a->save();
+	$before = $state( $o );
+	$r6     = $page( $o );
+	$s6     = $state( $o );
+	mst_check( 'TM22', 'Reload after the OTP expired -> old transaction voided, new session', mst_called( $r6, $void ) && mst_called( $r6, $create ) && $s6['sent_at'] > $before['sent_at'], $calls( $r6 ) );
+
+	$a = mst_reload( $o->get_id() );
+	$a->update_meta_data( 'MONEYSPACE_TMW_OTP_SENT_AT', time() - 100 );
+	$a->save();
+	$r7 = mst_case(
+		array(
+			'call' => 'tmw_resend_otp',
+			'view' => 'tmw_resend_otp',
+			'pid'  => $o->get_id(),
+			'api'  => array( 'tmw_resend' => 'ok' ),
+			'post' => array( 'nonce' => '__NONCE__:moneyspace_tmw_otp', 'order_id' => $o->get_id(), 'order_key' => $o->get_order_key() ),
+		)
+	);
+	$s7 = $state( $o );
+	mst_check( 'TM23', 'Resend -> send time updated, so a reload shows the new time', $s7['sent_at'] >= time() - 5, 'sent_at=' . $s7['sent_at'] . ' now=' . time() );
+
+	$r8 = mst_case(
+		array(
+			'call' => 'tmw_submit_otp',
+			'view' => 'tmw_submit_otp',
+			'pid'  => $o->get_id(),
+			'api'  => array( 'tmw_submit' => 'expired' ),
+			'post' => array( 'nonce' => '__NONCE__:moneyspace_tmw_otp', 'order_id' => $o->get_id(), 'order_key' => $o->get_order_key(), 'otp' => '123456' ),
+		)
+	);
+	mst_check( 'TM24', 'MoneySpace says the OTP expired -> token forgotten, next load starts over', '' === $state( $o )['token'], 'token=' . $state( $o )['token'] );
+
+	$o = $fresh();
+	$page( $o );
+	mst_case( array( 'call' => 'tmw_process_payment', 'view' => 'tmw_process_payment', 'pid' => $o->get_id(), 'post' => array( 'moneyspace_tmw_phone' => '0899999999' ) ) );
+	$s9 = $state( $o );
+	mst_check( 'TM25', 'Checking out again (e.g. another phone) -> old OTP session dropped', '' === $s9['token'] && 0 === $s9['sent_at'], wp_json_encode( $s9 ) );
 }

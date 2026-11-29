@@ -27,6 +27,10 @@ function mst_load_wp() {
 	if ( ! defined( 'WP_USE_THEMES' ) ) {
 		define( 'WP_USE_THEMES', false );
 	}
+	// No WP-Cron spawn requests: they would show up as unexpected HTTP calls.
+	if ( ! defined( 'DISABLE_WP_CRON' ) ) {
+		define( 'DISABLE_WP_CRON', true );
+	}
 	require_once $root . '/wp-load.php';
 
 	$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
@@ -164,6 +168,47 @@ function mst_install_http_mock( array $api, $allow_self = false ) {
 			}
 			if ( defined( 'MONEYSPACE_API_V2_PATH_VOID' ) && MONEYSPACE_API_V2_PATH_VOID === $path ) {
 				return $reply( array( 'status' => 200 ) );
+			}
+
+			// TMW checkout steps (receipt page): always succeed.
+			$v2_ok = array(
+				MONEYSPACE_API_V2_PATH_CREATE     => array( 'status' => 200, 'message' => 'Success', 'token' => 'mst-create-token' ),
+				MONEYSPACE_API_V2_PATH_OPTIONS    => array( 'status' => 200, 'message' => 'Success' ),
+				MONEYSPACE_API_V2_PATH_DO_PAYMENT => array( 'status' => 200, 'message' => 'Success', 'token' => 'mst-otp-token', 'data' => 'https://example.invalid/submit-otp' ),
+			);
+			if ( isset( $v2_ok[ $path ] ) ) {
+				return $reply( $v2_ok[ $path ] );
+			}
+
+			// OTP endpoints, with the messages from the MoneySpace API reference.
+			$otp_replies = array(
+				MONEYSPACE_API_V2_PATH_SUBMIT_OTP => array(
+					'key'   => 'tmw_submit',
+					'modes' => array(
+						'ok'        => array( 200, 'Success' ),
+						'wrong'     => array( 400, 'The requested otp is invalid.' ),
+						'limit'     => array( 400, 'OTP input limit has been reached. You have attempted 1 times' ),
+						'submitted' => array( 400, 'The transaction has submitted otp' ),
+						'expired'   => array( 400, 'Payment code has been used or expired.' ),
+					),
+				),
+				MONEYSPACE_API_V2_PATH_RESEND_OTP => array(
+					'key'   => 'tmw_resend',
+					'modes' => array(
+						'ok'      => array( 200, 'Success' ),
+						'wait'    => array( 400, 'Please try resending after 48 seconds' ),
+						'limit'   => array( 400, 'OTP resend limit has been reached. You have attempted 3 times' ),
+						'expired' => array( 400, 'The time to resend OTP has expired' ),
+					),
+				),
+			);
+			if ( isset( $otp_replies[ $path ] ) ) {
+				$mode = $scenario( $otp_replies[ $path ]['key'] );
+				if ( ! isset( $otp_replies[ $path ]['modes'][ $mode ] ) ) {
+					return new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' );
+				}
+				list( $code, $text ) = $otp_replies[ $path ]['modes'][ $mode ];
+				return $reply( array( 'status' => $code, 'message' => $text ) );
 			}
 
 			return new WP_Error( 'mst_blocked', 'External HTTP blocked by smoke test: ' . $url );
