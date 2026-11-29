@@ -2,15 +2,17 @@
 /**
  * MoneySpace smoke tests.
  *
- * Runs the payment routes against fake MoneySpace API responses, once with
- * HPOS and once with legacy (posts) order storage, and restores the store's
- * storage settings afterwards. No real API calls, no real payments.
+ * Runs the payment routes against fake MoneySpace API responses under HPOS,
+ * HPOS with compatibility mode, and legacy (posts) order storage, and restores
+ * the store's storage settings afterwards. No real API calls, no real payments.
  *
  * LOCAL SITES ONLY: creates and deletes orders and switches order storage.
  *
  * Usage (inside the WordPress container):
  *   php wp-content/plugins/<plugin>/tests/smoke/run.php
- *       [--modes=hpos,legacy|current] [--view-dir=/path/to/view] [--verbose]
+ *       [--modes=hpos,hpos-sync,legacy|current] [--view-dir=/path/to/view] [--verbose]
+ *
+ * Modes: hpos (HPOS only), hpos-sync (HPOS + compatibility mode), legacy (posts).
  *
  * --view-dir runs the route checks against another copy of view/, e.g. an
  * older release, to confirm the tests fail where that code is broken.
@@ -64,7 +66,7 @@ function mst_orchestrate( array $opts ) {
 	};
 	register_shutdown_function( $restore );
 
-	$modes = isset( $opts['modes'] ) ? array_filter( explode( ',', $opts['modes'] ) ) : array( 'hpos', 'legacy' );
+	$modes = isset( $opts['modes'] ) ? array_filter( explode( ',', $opts['modes'] ) ) : array( 'hpos', 'hpos-sync', 'legacy' );
 	$pass  = 0;
 	$fail  = 0;
 
@@ -72,6 +74,9 @@ function mst_orchestrate( array $opts ) {
 		if ( 'hpos' === $mode ) {
 			update_option( $enabled_opt, 'yes' );
 			update_option( $sync_opt, 'no' );
+		} elseif ( 'hpos-sync' === $mode ) {
+			update_option( $enabled_opt, 'yes' );
+			update_option( $sync_opt, 'yes' );
 		} elseif ( 'legacy' === $mode ) {
 			update_option( $enabled_opt, 'no' );
 			update_option( $sync_opt, 'no' );
@@ -213,6 +218,28 @@ function mst_case( array $in ) {
 }
 
 /**
+ * Run $fn with an option temporarily changed, then restore it.
+ *
+ * @param string   $name   Option name.
+ * @param callable $mutate Receives the current value (array), returns the new one.
+ * @param callable $fn     Code to run.
+ * @return mixed What $fn returns.
+ */
+function mst_with_option( $name, callable $mutate, callable $fn ) {
+	$original = get_option( $name, null );
+	update_option( $name, $mutate( is_array( $original ) ? $original : array() ) );
+	try {
+		return $fn();
+	} finally {
+		if ( null === $original ) {
+			delete_option( $name );
+		} else {
+			update_option( $name, $original );
+		}
+	}
+}
+
+/**
  * Reload an order from the database.
  *
  * @param int $id Order ID.
@@ -291,7 +318,7 @@ function mst_notes( $order_id ) {
 /**
  * Run every check in the current storage mode.
  *
- * @param string $mode     hpos, legacy or current.
+ * @param string $mode     hpos, hpos-sync, legacy or current.
  * @param string $view_dir Alternative view/ directory, or ''.
  * @param bool   $verbose  Print every case result.
  * @return void
@@ -332,6 +359,8 @@ function mst_suite( $mode, $view_dir, $verbose ) {
 	mst_suite_process_payment();
 	mst_suite_check_payment();
 	mst_suite_templates();
+	mst_suite_webhook();
+	mst_suite_tmw();
 	mst_suite_logs();
 }
 
@@ -347,7 +376,7 @@ function mst_suite_storage( $mode, $hpos ) {
 	echo "\n[Storage]\n";
 
 	if ( 'current' !== $mode ) {
-		mst_check( 'S1', "WooCommerce uses the requested storage ($mode)", ( 'hpos' === $mode ) === $hpos );
+		mst_check( 'S1', "WooCommerce uses the requested storage ($mode)", ( 0 === strpos( $mode, 'hpos' ) ) === $hpos );
 	}
 
 	$order = mst_new_order( 'pending', MONEYSPACE_ID_QRPROM, mst_qr_meta() );
@@ -655,10 +684,20 @@ function mst_suite_check_payment() {
 	$a = mst_reload( $o->get_id() );
 	mst_check( 'K2', 'Pending order, MoneySpace says paid -> order marked paid', $a->is_paid(), mst_describe( $r, $a ) );
 
+	// Success status "processing", so a completed order moved back would show.
 	$o = mst_new_order( 'completed', MONEYSPACE_ID_QRPROM, mst_qr_meta() );
-	$r = $run( $o, array( 'key' => $o->get_order_key() ), array( 'check_payment' => 'paid' ) );
+	$r = mst_with_option(
+		'woocommerce_' . MONEYSPACE_ID_QRPROM . '_settings',
+		function ( $settings ) {
+			$settings['order_status_if_success'] = 'wc-processing';
+			return $settings;
+		},
+		function () use ( $run, $o ) {
+			return $run( $o, array( 'key' => $o->get_order_key() ), array( 'check_payment' => 'paid' ) );
+		}
+	);
 	$a = mst_reload( $o->get_id() );
-	mst_check( 'K3', 'Polling a completed order -> stays completed', 'completed' === $a->get_status(), mst_describe( $r, $a ) );
+	mst_check( 'K3', 'Polling a completed order (success status = processing) -> stays completed', 'completed' === $a->get_status(), mst_describe( $r, $a ) );
 }
 
 /**
@@ -753,4 +792,175 @@ function mst_suite_logs() {
 	} else {
 		mst_check( 'L4', 'Log retention is implemented', false );
 	}
+}
+
+/**
+ * POST /ms/webhook (signed callback from MoneySpace).
+ *
+ * @return void
+ */
+function mst_suite_webhook() {
+	echo "\n[Webhook /ms/webhook]\n";
+
+	$key = (string) moneyspace_get_secret_key();
+	if ( '' === $key ) {
+		mst_check( 'WH0', 'MoneySpace Secret Key is configured (needed for these checks)', false );
+		return;
+	}
+
+	$sign = function ( WC_Order $order, $status, $signing_key ) {
+		$fields = array(
+			'transectionID' => 'MSTWH' . wp_rand( 1000, 9999 ),
+			'orderid'       => $order->get_id() . 'MS' . gmdate( 'YmdHis' ),
+			'amount'        => '1.00',
+			'status'        => $status,
+		);
+		$fields['hash'] = hash_hmac( 'sha256', $fields['transectionID'] . $fields['amount'] . $fields['status'] . $fields['orderid'], $signing_key );
+		return $fields;
+	};
+	$run = function ( array $post ) {
+		return mst_case(
+			array(
+				'view' => 'webhook.php',
+				'pid'  => 0,
+				'post' => $post,
+			)
+		);
+	};
+	$card_meta = array(
+		'MONEYSPACE_PAYMENT_TYPE' => 'Card',
+		'MNS_PAYMENT_TYPE'        => 'Card',
+	);
+
+	$gateways = WC_Payment_Gateways::instance()->payment_gateways();
+	$success  = $gateways[ MONEYSPACE_ID ]->settings['order_status_if_success'] ?? '';
+	$success  = $success ? preg_replace( '/^wc-/', '', $success ) : 'processing';
+	$card_opt = 'woocommerce_' . MONEYSPACE_ID . '_settings';
+
+	$o = mst_new_order( 'pending', MONEYSPACE_ID, $card_meta );
+	$r = $run( $sign( $o, 'paysuccess', $key ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'WH1', "Signed paysuccess on a pending card order -> $success", $success === $a->get_status(), mst_describe( $r, $a ) );
+
+	$o    = mst_new_order( 'pending', MONEYSPACE_ID, $card_meta );
+	$post = $sign( $o, 'paysuccess', $key );
+	$post['hash'] = strrev( $post['hash'] );
+	$r = $run( $post );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'WH2', 'Wrong signature -> order unchanged', 'pending' === $a->get_status(), mst_describe( $r, $a ) );
+
+	// New installs: the Card gateway settings no longer hold a secret key.
+	$o = mst_new_order( 'pending', MONEYSPACE_ID, $card_meta );
+	$r = mst_with_option(
+		$card_opt,
+		function ( $settings ) {
+			unset( $settings['secret_id'], $settings['secret_key'] );
+			return $settings;
+		},
+		function () use ( $run, $sign, $o, $key ) {
+			return $run( $sign( $o, 'paysuccess', $key ) );
+		}
+	);
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'WH3', 'No key in Card settings (new install) -> verified with the shared key', $success === $a->get_status(), mst_describe( $r, $a ) );
+
+	// Key changed on the shared tab while an old one is left in the Card settings.
+	$o_new = mst_new_order( 'pending', MONEYSPACE_ID, $card_meta );
+	$o_old = mst_new_order( 'pending', MONEYSPACE_ID, $card_meta );
+	list( $r_new, $r_old ) = mst_with_option(
+		$card_opt,
+		function ( $settings ) {
+			$settings['secret_key'] = 'old-key-left-in-card-settings';
+			return $settings;
+		},
+		function () use ( $run, $sign, $o_new, $o_old, $key ) {
+			return array(
+				$run( $sign( $o_new, 'paysuccess', $key ) ),
+				$run( $sign( $o_old, 'paysuccess', 'old-key-left-in-card-settings' ) ),
+			);
+		}
+	);
+	$a_new = mst_reload( $o_new->get_id() );
+	$a_old = mst_reload( $o_old->get_id() );
+	mst_check( 'WH4', 'Old key left in Card settings -> shared key accepted, old key rejected', $success === $a_new->get_status() && 'pending' === $a_old->get_status(), 'shared: ' . mst_describe( $r_new, $a_new ) . ' | old: ' . mst_describe( $r_old, $a_old ) );
+
+	$o = mst_new_order( 'processing', MONEYSPACE_ID, $card_meta );
+	$r = $run( $sign( $o, 'fail', $key ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'WH5', 'Signed failure on a paid order -> order unchanged', 'processing' === $a->get_status(), mst_describe( $r, $a ) );
+
+	$o = mst_new_order( 'pending', MONEYSPACE_ID, $card_meta );
+	$r = $run( $sign( $o, 'fail', $key ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'WH6', 'Signed failure on a pending order -> failed', 'failed' === $a->get_status(), mst_describe( $r, $a ) );
+}
+
+/**
+ * TrueMoney Wallet: order meta, status inquiry and void.
+ *
+ * @return void
+ */
+function mst_suite_tmw() {
+	echo "\n[TrueMoney Wallet]\n";
+
+	$inquiry = moneyspace_api_v2_url( MONEYSPACE_API_V2_PATH_INQUIRY );
+	$void    = moneyspace_api_v2_url( MONEYSPACE_API_V2_PATH_VOID );
+	$tmw     = function ( $status, array $meta = array() ) {
+		return mst_new_order( $status, MONEYSPACE_ID_TMW, array_merge( array( 'MONEYSPACE_TRANSACTION_ORDERID' => 'MSTTMW' . wp_rand( 1000, 9999 ) ), $meta ) );
+	};
+	$call    = function ( $what, WC_Order $order, array $extra = array() ) {
+		return mst_case(
+			array_merge(
+				array(
+					'call' => $what,
+					'view' => $what,
+					'pid'  => $order->get_id(),
+				),
+				$extra
+			)
+		);
+	};
+
+	// Checkout stores what the OTP page and the return route read back later.
+	$o = mst_new_order( 'pending', MONEYSPACE_ID_TMW );
+	$r = $call( 'tmw_process_payment', $o, array( 'post' => array( 'moneyspace_tmw_phone' => '0812345678' ) ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check(
+		'TM1',
+		'Checkout saves payment type and phone readable through the order API',
+		'success' === ( $r['return'] ?? null ) && 'Tmw' === $a->get_meta( 'MONEYSPACE_PAYMENT_TYPE' ) && '0812345678' === $a->get_meta( 'MONEYSPACE_TMW_PHONE' ),
+		mst_describe( $r, $a ) . ' result=' . ( $r['return'] ?? '-' ) . ' type=' . var_export( $a->get_meta( 'MONEYSPACE_PAYMENT_TYPE' ), true ) . ' phone=' . var_export( $a->get_meta( 'MONEYSPACE_TMW_PHONE' ), true )
+	);
+
+	// A later save of the order (stock hold, admin edit, sync) must not drop them.
+	$a->add_order_note( 'Smoke test: unrelated update.' );
+	$a->set_customer_note( 'Smoke test' );
+	$a->save();
+	$b = mst_reload( $o->get_id() );
+	mst_check( 'TM2', 'Payment data survives a later save of the order', 'Tmw' === $b->get_meta( 'MONEYSPACE_PAYMENT_TYPE' ) && '0812345678' === $b->get_meta( 'MONEYSPACE_TMW_PHONE' ), 'type=' . var_export( $b->get_meta( 'MONEYSPACE_PAYMENT_TYPE' ), true ) . ' phone=' . var_export( $b->get_meta( 'MONEYSPACE_TMW_PHONE' ), true ) );
+
+	$o = $tmw( 'pending' );
+	$r = $call( 'tmw_resolve', $o, array( 'api' => array( 'tmw_inquiry' => 'paid' ) ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'TM3', 'Pending order, inquiry says paid -> paid, status saved', 'success' === ( $r['return'] ?? null ) && $a->is_paid() && 'PAY_SUCCESS' === $a->get_meta( 'MONEYSPACE_PAYMENT_STATUS' ) && mst_called( $r, $inquiry ), mst_describe( $r, $a ) );
+
+	$o = $tmw( 'pending' );
+	$r = $call( 'tmw_resolve', $o, array( 'api' => array( 'tmw_inquiry' => 'empty' ) ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'TM4', 'Pending order, empty inquiry response -> stays pending', 'pending' === $a->get_status(), mst_describe( $r, $a ) );
+
+	foreach ( array( 'completed', 'processing' ) as $i => $status ) {
+		$o = $tmw( $status );
+		$r = $call( 'tmw_resolve', $o, array( 'api' => array( 'tmw_inquiry' => 'empty' ) ) );
+		$a = mst_reload( $o->get_id() );
+		mst_check( 'TM5' . chr( 97 + $i ), "Re-check on a $status order -> unchanged, no inquiry", $status === $a->get_status() && 'success' === ( $r['return'] ?? null ) && ! mst_called( $r, $inquiry ), mst_describe( $r, $a ) );
+	}
+
+	$o = $tmw( 'pending' );
+	$r = $call( 'cancel_order', $o );
+	mst_check( 'TM6', 'Cancelling an unpaid TMW order voids it at MoneySpace', mst_called( $r, $void ), mst_describe( $r ) );
+
+	$o = $tmw( 'processing', array( 'MONEYSPACE_PAYMENT_STATUS' => 'PAY_SUCCESS' ) );
+	$r = $call( 'cancel_order', $o );
+	mst_check( 'TM7', 'Cancelling a paid TMW order does not void it', ! mst_called( $r, $void ), mst_describe( $r ) );
 }

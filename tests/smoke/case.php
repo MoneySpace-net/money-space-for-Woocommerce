@@ -13,6 +13,9 @@
  *   view_dir     directory to load the view from (default: plugin view/)
  *   blank_secret simulate an empty MoneySpace secret key
  *   template     render a QR template for the order instead of a view
+ *   post         POST parameters (slashed like a real request)
+ *   call         run code instead of a view: tmw_process_payment,
+ *                tmw_resolve, cancel_order
  *
  * @package MoneySpace
  */
@@ -95,7 +98,8 @@ foreach ( ( isset( $mst_in['get'] ) ? $mst_in['get'] : array() ) as $mst_key => 
 	}
 	$_GET[ $mst_key ] = $mst_value;
 }
-$_REQUEST = $_GET;
+$_POST    = wp_slash( isset( $mst_in['post'] ) ? $mst_in['post'] : array() );
+$_REQUEST = array_merge( $_GET, $_POST );
 
 $pid = (int) $mst_in['pid']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the views read $pid.
 
@@ -108,6 +112,32 @@ ob_start(
 		return '';
 	}
 );
+
+if ( ! empty( $mst_in['call'] ) ) {
+	if ( function_exists( 'wc_load_cart' ) ) {
+		wc_load_cart(); // Session for notices, as on a real checkout request.
+	}
+	$mst_gateways = WC_Payment_Gateways::instance()->payment_gateways(); // Registers gateway hooks.
+	$mst_order    = wc_get_order( $pid );
+
+	switch ( $mst_in['call'] ) {
+		case 'tmw_process_payment':
+			if ( ! defined( 'REST_REQUEST' ) ) {
+				define( 'REST_REQUEST', true ); // Blocks checkout path: no form nonce.
+			}
+			$mst_return = $mst_gateways[ MONEYSPACE_ID_TMW ]->process_payment( $pid );
+			$GLOBALS['mst_result']['return'] = isset( $mst_return['result'] ) ? $mst_return['result'] : null;
+			break;
+		case 'tmw_resolve':
+			$mst_return = moneyspace_tmw_resolve_status( $mst_order );
+			$GLOBALS['mst_result']['return'] = $mst_return['status'];
+			break;
+		case 'cancel_order':
+			$mst_order->update_status( 'cancelled', 'Smoke test cancel.' );
+			break;
+	}
+	exit;
+}
 
 if ( ! empty( $mst_in['template'] ) ) {
 	// Same as the QR gateway's receipt page: write the QR time, then render.

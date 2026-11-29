@@ -85,6 +85,8 @@ function mst_install_http_mock( array $api, $allow_self = false ) {
 						return $reply( 'Internal Server Error', 500 );
 					case 'invalid':
 						return $reply( '<html>not json</html>' );
+					case 'empty':
+						return $reply( '' );
 					default:
 						return $reply( $build_ok( $mode ) );
 				}
@@ -139,6 +141,29 @@ function mst_install_http_mock( array $api, $allow_self = false ) {
 						),
 					)
 				);
+			}
+
+			// Direct Payment API v2 (TrueMoney Wallet), production or sandbox host.
+			$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+			if ( defined( 'MONEYSPACE_API_V2_PATH_INQUIRY' ) && MONEYSPACE_API_V2_PATH_INQUIRY === $path ) {
+				$order_status = array(
+					'paid'     => 'PAY_SUCCESS',
+					'unpaid'   => 'PENDING',
+					'cancel'   => 'CANCELED',
+					'declined' => 'FAILED',
+				);
+				return $common(
+					$scenario( 'tmw_inquiry' ),
+					function ( $mode ) use ( $order_status ) {
+						return array(
+							'orderStatus' => $order_status[ $mode ],
+							'amount'      => '1.00',
+						);
+					}
+				);
+			}
+			if ( defined( 'MONEYSPACE_API_V2_PATH_VOID' ) && MONEYSPACE_API_V2_PATH_VOID === $path ) {
+				return $reply( array( 'status' => 200 ) );
 			}
 
 			return new WP_Error( 'mst_blocked', 'External HTTP blocked by smoke test: ' . $url );
