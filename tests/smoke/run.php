@@ -428,6 +428,14 @@ function mst_suite_loader() {
 	}
 	mst_check( 'W2', 'Core classes and the gateway trait are loaded', ! $missing, 'missing: ' . implode( ', ', $missing ) );
 
+	// WooCommerce must list the plugin as compatible, not "uncertain" or "incompatible".
+	$basename = plugin_basename( \MoneySpace\MoneySpacePayment::plugin_abspath() . 'moneyspace_payment_gateway.php' );
+	$features = wc_get_container()->get( \Automattic\WooCommerce\Internal\Features\FeaturesController::class );
+	foreach ( array( 'custom_order_tables' => 'HPOS', 'cart_checkout_blocks' => 'Cart/Checkout Blocks' ) as $feature => $label ) {
+		$lists = $features->get_compatible_plugins_for_feature( $feature, true );
+		mst_check( 'W4', "WooCommerce lists the plugin as compatible with $label", in_array( $basename, $lists['compatible'] ?? array(), true ), wp_json_encode( array_map( function ( $list ) use ( $basename ) { return in_array( $basename, $list, true ); }, $lists ) ) );
+	}
+
 	// Real HTTP requests to this site, for paths that return before any API call.
 	$order = mst_new_order( 'pending', MONEYSPACE_ID_QRPROM, mst_qr_meta() );
 	$host  = wp_parse_url( home_url(), PHP_URL_HOST );

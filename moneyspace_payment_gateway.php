@@ -11,6 +11,11 @@
  * Domain Path:       /languages
  * Copyright:         Copyright (c) 2024 Money Space
  * License:           GPL-2.0+
+ * Requires at least: 4.9
+ * Requires PHP:      7.4
+ * Requires Plugins:  woocommerce
+ * WC requires at least: 8.0
+ * WC tested up to:   10.7
  * 
  * @package MoneySpace
  */
@@ -231,6 +236,15 @@ class MoneySpacePayment {
 }
 
 MoneySpacePayment::Factory()->Initialize();
+
+// Order storage (HPOS) and Cart/Checkout Blocks are supported: order data is
+// read and written through the WooCommerce order API.
+add_action('before_woocommerce_init', function () {
+    if (class_exists(\Automattic\WooCommerce\Utilities\FeaturesUtil::class)) {
+        \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('custom_order_tables', __FILE__, true);
+        \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('cart_checkout_blocks', __FILE__, true);
+    }
+});
 
 register_deactivation_hook(__FILE__, function () {
     wp_clear_scheduled_hook('moneyspace_ms_logs_cleanup');

@@ -15,6 +15,7 @@
 * Improve: The payment return page only updates orders that are still awaiting payment, and no longer marks an order as failed when the payment status check cannot be completed
 * Improve: Debug log now stores only the order ID, amount and API status; existing entries are cleared on update and new entries are removed after 30 days
 * Compatibility: QR cancel route reads order data through WooCommerce order APIs (HPOS)
+* Compatibility: Declares support for WooCommerce High-Performance Order Storage (HPOS) and Cart/Checkout Blocks, and lists WooCommerce as a required plugin
 * Dev: Plugin files renamed to follow WordPress file naming conventions
 * Fix: Monthly installments keep the selected bank and term on stores using HPOS (High-Performance Order Storage)
 * Fix: QR PromptPay checks the length of the newly entered message to the merchant and saves it correctly on HPOS stores

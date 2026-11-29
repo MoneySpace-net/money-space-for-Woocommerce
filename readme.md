@@ -481,6 +481,7 @@ A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure
 - 2026-11-30 : Improve: Payment return page only updates orders still awaiting payment and no longer marks orders failed when the status check cannot be completed
 - 2026-11-30 : Improve: Debug log stores only the order ID, amount and API status; old entries are cleared on update and new ones expire after 30 days
 - 2026-11-30 : Compatibility: QR cancel route reads order data through WooCommerce order APIs (HPOS)
+- 2026-11-30 : Compatibility: Declares support for WooCommerce High-Performance Order Storage (HPOS) and Cart/Checkout Blocks, and lists WooCommerce as a required plugin
 - 2026-11-30 : Dev: Plugin files renamed to follow WordPress file naming conventions
 - 2026-11-30 : Fix: Monthly installments keep the selected bank and term on stores using HPOS (High-Performance Order Storage)
 - 2026-11-30 : Fix: QR PromptPay checks the length of the newly entered message to the merchant and saves it correctly on HPOS stores
