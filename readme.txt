@@ -1,6 +1,6 @@
 === Money Space ===
 Contributors: moneyspace
-Tags: woocommerce, moneyspace, payment gateway, credit card, installment
+Tags: woocommerce, payment gateway, truemoney wallet, promptpay, credit card
 Requires at least: 6.2
 Tested up to: 7.0
 Stable tag: 3.2.0
