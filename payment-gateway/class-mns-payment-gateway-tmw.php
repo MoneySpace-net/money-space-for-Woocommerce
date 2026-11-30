@@ -612,6 +612,9 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
                 submitBtn.disabled = state.busy || state.needsResend || state.restart;
                 input.disabled = state.needsResend || state.restart;
                 resendBtn.disabled = state.busy || state.restart || state.cooldown > 0;
+                // No cancel while an OTP is being confirmed or resent: the two
+                // requests would race at MoneySpace.
+                cancelBtn.disabled = state.busy;
                 resendBtn.textContent = state.cooldown > 0 ? text.resend + ' (' + state.cooldown + ')' : text.resend;
                 resendBtn.style.display = state.restart ? 'none' : '';
                 restartBtn.style.display = state.restart ? '' : 'none';
@@ -746,7 +749,7 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             });
 
             cancelBtn.addEventListener('click', function () {
-                if (!window.confirm(text.cancelConfirm)) {
+                if (state.busy || !window.confirm(text.cancelConfirm)) {
                     return;
                 }
                 state.busy = true;

@@ -1235,6 +1235,7 @@ function mst_suite_tmw_otp( callable $tmw ) {
 		mst_describe( $r )
 	);
 	mst_check( 'TM8b', 'OTP page has a "Cancel order" button and checks the order status', false !== strpos( $out, 'id="moneyspace_tmw_otp_cancel"' ) && false !== strpos( $out, "post('moneyspace_tmw_order_status'" ) && false !== strpos( $out, "post('moneyspace_tmw_cancel'" ), mst_describe( $r ) );
+	mst_check( 'TM8c', 'OTP page: Cancel order is disabled while an OTP is being confirmed or resent', false !== strpos( $out, 'cancelBtn.disabled = state.busy;' ) && false !== strpos( $out, 'if (state.busy || !window.confirm(text.cancelConfirm))' ), mst_describe( $r ) );
 	mst_check( 'TM9', 'OTP token from do-payment is saved through the order API', 'mst-otp-token' === $a->get_meta( 'MONEYSPACE_TMW_OTP_TOKEN' ), 'token=' . var_export( $a->get_meta( 'MONEYSPACE_TMW_OTP_TOKEN' ), true ) );
 
 	foreach ( array( 'wrong' => 'wrong OTP', 'limit' => 'second try on a rejected OTP' ) as $mode => $label ) {
