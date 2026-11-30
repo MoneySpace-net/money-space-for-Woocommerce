@@ -5,17 +5,16 @@ Requires at least: 6.2
 Tested up to: 7.0
 Stable tag: 3.2.0
 Requires PHP: 7.4
-Requires WordPress: 6.2
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Accept online credit card payments with MoneySpace Payment Gateway. Supports 27+ currencies, PromptPay QR, and installment plans for Thai merchants.
+Accept TrueMoney Wallet, PromptPay QR, credit card and installment payments in WooCommerce with the MoneySpace payment gateway for Thai merchants.
 
 == Description ==
 
-Accept Visa, MasterCard, more directly on your store with the MoneySpace payment gateway for WooCommerce.
+Accept TrueMoney Wallet, PromptPay QR, Visa, MasterCard, JCB, UnionPay and installment payments directly on your store with the MoneySpace payment gateway for WooCommerce.
 
-= Take Credit card payments easily and directly on your store =
+= Take payments easily and directly on your store =
 
 The MoneySpace plugin extends WooCommerce allowing you to take payments directly on your store via MoneySpace’s API.
 
@@ -23,42 +22,73 @@ MoneySpace is available for Store Owners and Merchants in:
 
 * Thailand
 
-MoneySpace is a simple way to accept payments online. With MoneySpace you can accept Visa, MasterCard, JCB, Union Pay, Promtpay and Instalment payment plans, directly on your store.
+MoneySpace is a simple way to accept payments online. With MoneySpace you can accept:
+
+* TrueMoney Wallet: customers confirm the payment with an OTP without leaving your store
+* PromptPay QR: customers scan a QR code with any Thai mobile banking app
+* Credit and debit cards: Visa, MasterCard, JCB and UnionPay
+* Installment plans: pay by installments with supported Thai bank cards
 
 = Why choose MoneySpace? =
 
 MoneySpace has no setup fees, no monthly fees, no hidden costs: you only get charged when you earn money.
 
 == Installation ==
-You can download an [older version of this gateway for older versions of MoneySpace from here](https://bitbucket.org/MoneySpace/money-space-for-woocommerce/downloads/).
 
-Please note, v1.0.0 of this gateway requires WooCommerce 4.9 and above.
+= Requirements =
+
+* WordPress 6.2 or later
+* WooCommerce 8.0 or later
+* PHP 7.4 or later
+* A MoneySpace merchant account (Secret ID and Secret Key)
+* An SSL certificate (HTTPS) on your store
 
 = Automatic installation =
 
-Automatic installation is the easiest option as WordPress handles the file transfers itself and you don’t need to leave your web browser. To do an automatic install of the WooCommerce MoneySpace plugin, log in to your WordPress dashboard, navigate to the Plugins menu and click Add New.
-
-In the search field type “WooCommerce MoneySpace Payment Gateway” and click Search Plugins. Once you’ve found our plugin you can view details about it such as the point release, rating, and description. Most importantly, of course, you can install it by simply clicking "Install Now", then "Activate".
+1. In your WordPress dashboard, go to Plugins > Add New.
+2. Search for "Money Space".
+3. Click "Install Now", then "Activate".
 
 = Manual installation =
 
-The manual installation method involves downloading our plugin and uploading it to your web server via your favorite FTP application. The WordPress codex contains [instructions on how to do this here](http://codex.wordpress.org/Managing_Plugins#Manual_Plugin_Installation).
+1. Download the plugin zip file from WordPress.org.
+2. In your WordPress dashboard, go to Plugins > Add New > Upload Plugin.
+3. Choose the zip file, click "Install Now", then "Activate".
+
+= Setup =
+
+1. Go to WooCommerce > Settings > MoneySpace and enter your Secret ID and Secret Key.
+2. Go to WooCommerce > Settings > Payments and enable the MoneySpace payment methods you want to offer.
 
 = Updating =
 
-Automatic updates should work like a charm; as always though, ensure you backup your site just in case.
+Automatic updates work like any other plugin. As always, back up your site before updating.
 
 == Frequently Asked Questions ==
 
+= Do I need a MoneySpace account? =
+
+Yes. You need a MoneySpace merchant account to get the Secret ID and Secret Key used by the plugin. Visit [moneyspace.net](https://www.moneyspace.net) to apply.
+
 = Does this require an SSL certificate? =
 
-Yes! In Live Mode, an SSL certificate must be installed on your site to use MoneySpace. In addition to SSL encryption.
+Yes. Your store must use HTTPS to accept payments with MoneySpace.
 
-== Screenshots ==
+= Does it work with the WooCommerce Cart and Checkout blocks? =
 
-1. The MoneySpace payment gateway settings screen used to configure the main MoneySpace gateway.
-2. Offer a range of payment methods such as local and alternative payment methods.
-3. Pay with a saved payment method, a new card, and allow customers to save the payment card for future transactions.
+Yes. The plugin works with both the block-based Cart and Checkout and the classic shortcode checkout.
+
+= Is it compatible with High-Performance Order Storage (HPOS)? =
+
+Yes. The plugin works whether HPOS is enabled or not.
+
+= How does TrueMoney Wallet payment work? =
+
+At checkout, the customer enters the phone number registered with their TrueMoney Wallet. MoneySpace sends an OTP to that phone, and the customer enters it on your store to complete the payment, without leaving your store.
+
+= Can I test payments before going live? =
+
+Yes, for TrueMoney Wallet. Enable "Test mode" in WooCommerce > Settings > MoneySpace to use the MoneySpace sandbox. Card, PromptPay QR and installment payments always use the live environment.
 
 == Changelog ==
 
