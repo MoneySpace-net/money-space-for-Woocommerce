@@ -51,6 +51,11 @@ if ( ! empty( $mst_in['blank_secret'] ) ) {
 	);
 }
 
+// Customer session, so WooCommerce notices can be checked ("session" => true).
+if ( ! empty( $mst_in['session'] ) && function_exists( 'WC' ) ) {
+	WC()->initialize_session();
+}
+
 $GLOBALS['mst_result'] = array(
 	'status'   => 200,
 	'redirect' => null,
@@ -84,6 +89,7 @@ register_shutdown_function(
 		$out = $GLOBALS['mst_output'];
 		$result               = $GLOBALS['mst_result'];
 		$result['calls']      = isset( $GLOBALS['mst_calls'] ) ? $GLOBALS['mst_calls'] : array();
+		$result['notices']    = ( function_exists( 'WC' ) && WC()->session ) ? wc_get_notices() : null;
 		$result['output_len'] = strlen( $out );
 		$result['output']     = substr( $out, 0, 20000 );
 		$error                = error_get_last();
@@ -150,6 +156,12 @@ if ( ! empty( $mst_in['call'] ) ) {
 		case 'tmw_resend_otp':
 			$mst_gateways[ MONEYSPACE_ID_TMW ]->ajax_resend_otp(); // Sends JSON and exits.
 			break;
+		case 'tmw_order_status':
+			$mst_gateways[ MONEYSPACE_ID_TMW ]->ajax_order_status(); // Sends JSON and exits.
+			break;
+		case 'tmw_cancel':
+			$mst_gateways[ MONEYSPACE_ID_TMW ]->ajax_cancel_order(); // Sends JSON and exits.
+			break;
 		case 'tmw_recheck':
 			moneyspace_tmw_recheck_order( $pid, isset( $mst_in['attempt'] ) ? (int) $mst_in['attempt'] : 1 );
 			break;
@@ -172,6 +184,17 @@ if ( ! empty( $mst_in['call'] ) ) {
 		case 'gateway_receipt':
 			$mst_gateways[ $mst_in['gateway'] ]->paymentgateway_form( $pid );
 			wp_print_footer_scripts(); // Inline QR page script.
+			break;
+		case 'render_cart_block':
+			// Cart page built with the Cart block, after a cancel notice was added.
+			if ( ! empty( $mst_in['notice'] ) ) {
+				wc_add_notice( moneyspace_order_cancelled_notice(), 'notice' );
+			}
+			if ( ! empty( $mst_in['failed'] ) ) {
+				wc_add_notice( moneyspace_cancel_failed_notice(), 'error' );
+			}
+			wc_add_notice( 'Other plugin notice', 'notice' );
+			echo do_blocks( '<!-- wp:woocommerce/cart --><div class="wp-block-woocommerce-cart"></div><!-- /wp:woocommerce/cart -->' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			break;
 		case 'cancel_order':
 			$mst_order->update_status( 'cancelled', 'Smoke test cancel.' );

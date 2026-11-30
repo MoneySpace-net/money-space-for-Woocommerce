@@ -15,6 +15,17 @@ if (!$moneyspace_order || (function_exists('moneyspace_can_access_order') && !mo
     exit;
 }
 
+// Paid or cancelled already: no need to ask MoneySpace, send the page on
+// (order page, or the cart with a notice for a cancelled order).
+if (!$moneyspace_order->needs_payment()) {
+    echo wp_json_encode(array(
+        'order_id' => $moneyspace_order->get_id(),
+        'status' => 'Closed',
+        'redirect_url' => moneyspace_closed_order_url($moneyspace_order),
+    ));
+    exit;
+}
+
 $moneyspace_ms_secret_id = moneyspace_get_secret_id();
 $moneyspace_ms_secret_key = moneyspace_get_secret_key();
 

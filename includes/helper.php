@@ -638,6 +638,103 @@ function moneyspace_array_select_keys(array $select_keys, array $array_source) {
  * @param object $status_obj Decoded status object with ->status / ->amount.
  * @return bool True if the order was found and updated.
  */
+/**
+ * Text from the locale constants in includes/th.php / eng.php.
+ *
+ * @param string $constant Constant name.
+ * @param string $fallback English text when the constant is missing.
+ * @return string
+ */
+function moneyspace_text($constant, $fallback) {
+    return defined($constant) ? (string) constant($constant) : $fallback;
+}
+
+/**
+ * Notice when a customer's cancel request could not be completed.
+ *
+ * @return string
+ */
+function moneyspace_cancel_failed_notice() {
+    return moneyspace_text('MONEYSPACE_CANCEL_ORDER_FAILED', 'We could not cancel your order right now. Please try again or contact the store.');
+}
+
+/**
+ * WooCommerce's "Your order was cancelled." notice text (translated by WooCommerce).
+ *
+ * @return string
+ */
+function moneyspace_order_cancelled_notice() {
+    return __('Your order was cancelled.', 'woocommerce'); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- WooCommerce's own notice and translation.
+}
+
+/**
+ * Where to send the customer once a QR order no longer needs payment.
+ *
+ * Cancelled orders go to the cart with WooCommerce's "Your order was cancelled."
+ * notice (the order-received page would thank them for the order); any other
+ * status goes to the order-received page.
+ *
+ * @param \WC_Order $order Order.
+ * @return string Unescaped URL.
+ */
+function moneyspace_closed_order_url($order) {
+    if (!$order->has_status('cancelled')) {
+        return $order->get_checkout_order_received_url();
+    }
+
+    if (function_exists('WC') && WC()->session) {
+        WC()->session->set('order_awaiting_payment', false);
+        if (!wc_has_notice(moneyspace_order_cancelled_notice(), 'notice')) {
+            wc_add_notice(moneyspace_order_cancelled_notice(), 'notice');
+        }
+    }
+
+    return wc_get_cart_url();
+}
+
+/**
+ * Show the plugin's cancel notices on the Cart block.
+ *
+ * The classic cart (shortcode) prints session notices; the Cart block does not,
+ * so the customer would land on the cart with no word of the cancellation and
+ * the notice would show up later on another page. Only these notices are taken
+ * out of the session; other notices are left as they are.
+ *
+ * @param string $content Block HTML.
+ * @return string
+ */
+function moneyspace_cart_block_cancel_notice($content) {
+    if (!function_exists('WC') || !WC()->session) {
+        return $content;
+    }
+
+    $ours = array(
+        'notice' => moneyspace_order_cancelled_notice(),
+        'error' => moneyspace_cancel_failed_notice(),
+    );
+    $notices = wc_get_notices();
+    $html = '';
+    foreach ($ours as $type => $text) {
+        if (!wc_has_notice($text, $type)) {
+            continue;
+        }
+        $notices[$type] = array_values(array_filter(
+            $notices[$type],
+            function ($notice) use ($text) {
+                return $text !== (is_array($notice) ? $notice['notice'] : $notice);
+            }
+        ));
+        $html .= wc_get_template_html('notices/' . $type . '.php', array('notices' => array(array('notice' => $text, 'data' => array()))));
+    }
+    if ('' === $html) {
+        return $content;
+    }
+    wc_set_notices(array_filter($notices));
+
+    return '<div class="woocommerce-notices-wrapper">' . $html . '</div>' . $content;
+}
+add_filter('render_block_woocommerce/cart', 'moneyspace_cart_block_cancel_notice');
+
 function moneyspace_finalize_legacy_payment_success($order, $payment_type, $status_obj) {
     if (!$order) {
         return false;

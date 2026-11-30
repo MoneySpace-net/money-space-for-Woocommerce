@@ -167,7 +167,9 @@ class MoneySpacePayment {
      */
     public function load_checkout_style() {
         if ( is_checkout() || is_wc_endpoint_url( 'order-pay' ) ) {
-            wp_register_style( "moneyspace-checkout-style", MONEYSPACE_PAYMENT_FORM_CSS, array(), "1.0.0" );
+            // Version from the file time, so browsers load the stylesheet again after an update.
+            $css_version = (string) filemtime( plugin_dir_path( __FILE__ ) . 'includes/css/moneyspace.css' );
+            wp_register_style( "moneyspace-checkout-style", MONEYSPACE_PAYMENT_FORM_CSS, array(), $css_version );
             wp_enqueue_style( "moneyspace-checkout-style" );
         }
     }

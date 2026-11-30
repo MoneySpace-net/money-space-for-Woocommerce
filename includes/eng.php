@@ -138,6 +138,10 @@ define('MONEYSPACE_TMW_OTP_CONFIRMED', 'Payment confirmed, redirecting...');
 define('MONEYSPACE_TMW_OTP_NETWORK', 'Network error, please try again.');
 define('MONEYSPACE_TMW_OTP_NOT_CONFIRMED', 'Payment could not be confirmed. Please contact the store.');
 define('MONEYSPACE_TMW_ALREADY_PAID', 'This order has already been paid.');
+define('MONEYSPACE_TMW_ORDER_CLOSED', 'This order can no longer be paid.');
+define('MONEYSPACE_CANCEL_ORDER', 'Cancel order');
+define('MONEYSPACE_CANCEL_ORDER_CONFIRM', 'Cancel this order?');
+define('MONEYSPACE_CANCEL_ORDER_FAILED', 'We could not cancel your order right now. Please try again or contact the store.');
 define('MONEYSPACE_TMW_VIEW_ORDER', 'View order');
 define('MONEYSPACE_TMW_CHECK_LATER', 'We could not check your previous payment attempt. Please reload this page in a moment.');
 

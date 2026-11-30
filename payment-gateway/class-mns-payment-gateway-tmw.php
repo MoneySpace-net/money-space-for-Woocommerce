@@ -33,6 +33,9 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
     /** Seconds before "Resend OTP" can be used after an OTP is sent. */
     const OTP_RESEND_COOLDOWN = 60;
 
+    /** Seconds between the OTP page's order status checks. */
+    const ORDER_STATUS_INTERVAL = 10;
+
     public $domain;
     public $instructions;
 
@@ -60,6 +63,10 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         add_action('wp_ajax_nopriv_moneyspace_tmw_submit_otp', array($this, 'ajax_submit_otp'));
         add_action('wp_ajax_moneyspace_tmw_resend_otp', array($this, 'ajax_resend_otp'));
         add_action('wp_ajax_nopriv_moneyspace_tmw_resend_otp', array($this, 'ajax_resend_otp'));
+        add_action('wp_ajax_moneyspace_tmw_order_status', array($this, 'ajax_order_status'));
+        add_action('wp_ajax_nopriv_moneyspace_tmw_order_status', array($this, 'ajax_order_status'));
+        add_action('wp_ajax_moneyspace_tmw_cancel', array($this, 'ajax_cancel_order'));
+        add_action('wp_ajax_nopriv_moneyspace_tmw_cancel', array($this, 'ajax_cancel_order'));
 
         // Clean up dangling MoneySpace-side transactions when an order is
         // cancelled before the customer finishes the OTP step - covers both
@@ -546,6 +553,8 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             'resent'        => self::otp_text('MONEYSPACE_TMW_OTP_RESENT', 'A new OTP has been sent.'),
             'resendFailed'  => self::otp_text('MONEYSPACE_TMW_OTP_RESEND_FAILED', 'Could not send the OTP.'),
             'resend'        => self::otp_text('MONEYSPACE_TMW_OTP_RESEND', 'Resend OTP'),
+            'cancelConfirm' => moneyspace_text('MONEYSPACE_CANCEL_ORDER_CONFIRM', 'Cancel this order?'),
+            'cancelFailed'  => moneyspace_cancel_failed_notice(),
         );
         ?>
         <div id="moneyspace-tmw-otp">
@@ -565,10 +574,11 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
                 <label for="moneyspace_tmw_otp_input"><?php echo esc_html(self::otp_text('MONEYSPACE_TMW_OTP_LABEL', 'OTP code')); ?></label>
                 <input type="tel" id="moneyspace_tmw_otp_input" maxlength="8" autocomplete="one-time-code" inputmode="numeric" />
             </p>
-            <p>
+            <p class="moneyspace-tmw-otp-actions">
                 <button type="button" id="moneyspace_tmw_otp_submit" class="button alt"><?php echo esc_html(self::otp_text('MONEYSPACE_TMW_OTP_CONFIRM', 'Confirm Payment')); ?></button>
                 <button type="button" id="moneyspace_tmw_otp_resend" class="button"><?php echo esc_html($text['resend']); ?></button>
                 <a id="moneyspace_tmw_otp_restart" class="button alt" href="<?php echo esc_url($restart_url); ?>" style="display:none"><?php echo esc_html(self::otp_text('MONEYSPACE_TMW_OTP_RESTART', 'Start payment again')); ?></a>
+                <button type="button" id="moneyspace_tmw_otp_cancel" class="button moneyspace-cancel-order"><?php echo esc_html(moneyspace_text('MONEYSPACE_CANCEL_ORDER', 'Cancel order')); ?></button>
             </p>
             <div id="moneyspace_tmw_otp_message" role="status" aria-live="polite"></div>
         </div>
@@ -586,6 +596,9 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             var submitBtn = document.getElementById('moneyspace_tmw_otp_submit');
             var resendBtn = document.getElementById('moneyspace_tmw_otp_resend');
             var restartBtn = document.getElementById('moneyspace_tmw_otp_restart');
+            var cancelBtn = document.getElementById('moneyspace_tmw_otp_cancel');
+            var statusIntervalMs = <?php echo wp_json_encode( self::ORDER_STATUS_INTERVAL * 1000 ); ?>;
+            var statusTimer = null;
             var input = document.getElementById('moneyspace_tmw_otp_input');
             var message = document.getElementById('moneyspace_tmw_otp_message');
             var sentAt = document.getElementById('moneyspace_tmw_otp_sent_at');
@@ -633,9 +646,23 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
                 }, 1000);
             }
 
+            // Leave the OTP page for good: stop the status checks, lock the form.
+            function leave(url) {
+                clearInterval(statusTimer);
+                submitBtn.disabled = true;
+                resendBtn.disabled = true;
+                cancelBtn.disabled = true;
+                window.location.href = url;
+            }
+
             function handleError(data, fallback) {
                 data = data || {};
                 setMessage(data.message || fallback, true);
+                if (data.code === 'closed' && data.redirect) {
+                    // Order cancelled or closed meanwhile: leave the OTP page.
+                    leave(data.redirect);
+                    return;
+                }
                 if (data.code === 'resend_required') {
                     state.needsResend = true;
                     input.value = '';
@@ -718,6 +745,48 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
                 });
             });
 
+            cancelBtn.addEventListener('click', function () {
+                if (!window.confirm(text.cancelConfirm)) {
+                    return;
+                }
+                state.busy = true;
+                cancelBtn.disabled = true;
+                setMessage('');
+                render();
+
+                post('moneyspace_tmw_cancel', {}).then(function (json) {
+                    state.busy = false;
+                    var data = (json && json.data) || {};
+                    if (data.redirect) {
+                        leave(data.redirect);
+                        return;
+                    }
+                    cancelBtn.disabled = false;
+                    setMessage(data.message || text.cancelFailed, true);
+                    render();
+                }).catch(function () {
+                    state.busy = false;
+                    cancelBtn.disabled = false;
+                    setMessage(text.network, true);
+                    render();
+                });
+            });
+
+            // The order can be closed while the customer is on this page (paid
+            // by the background re-check, cancelled by the store or the stock
+            // hold): check it now and then, without calling MoneySpace.
+            statusTimer = setInterval(function () {
+                if (state.busy) {
+                    return;
+                }
+                post('moneyspace_tmw_order_status', {}).then(function (json) {
+                    var data = (json && json.data) || {};
+                    if (data.redirect) {
+                        leave(data.redirect);
+                    }
+                }).catch(function () {});
+            }, statusIntervalMs);
+
             // Show when the current OTP was sent; on a reload, continue its cooldown.
             markSent(sentAtMs);
             if (initialCooldown > 0) {
@@ -744,6 +813,8 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
         if (!$order || !function_exists('moneyspace_can_access_order') || !moneyspace_can_access_order($order, $order_key)) {
             wp_send_json_error(array('code' => 'error', 'message' => __('Invalid order.', 'money-space')));
         }
+
+        $this->stop_if_order_closed($order);
 
         if (!preg_match('/^[0-9]{4,8}$/', $otp)) {
             wp_send_json_error(array('code' => 'error', 'message' => self::otp_text('MONEYSPACE_TMW_OTP_INVALID_FORMAT', 'Please enter a valid OTP.')));
@@ -809,6 +880,8 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
             wp_send_json_error(array('code' => 'error', 'message' => __('Invalid order.', 'money-space')));
         }
 
+        $this->stop_if_order_closed($order);
+
         $otp_token = $order->get_meta('MONEYSPACE_TMW_OTP_TOKEN', true);
         if (empty($otp_token)) {
             wp_send_json_error(array('code' => 'restart', 'message' => self::otp_text('MONEYSPACE_TMW_OTP_EXPIRED', 'This OTP has expired. Please start the payment again.')));
@@ -850,6 +923,88 @@ class MNS_Payment_Gateway_TMW extends WC_Payment_Gateway {
      * @param \WC_Order $order Order.
      * @return void
      */
+    /**
+     * Stop an OTP submit/resend when the order no longer needs payment.
+     *
+     * The OTP page does not notice when the order is cancelled meanwhile (stock
+     * hold expired, cancelled by the merchant). If the void at MoneySpace
+     * failed, a submitted OTP could still take the payment for a cancelled
+     * order, so MoneySpace is not called. Paid orders go to the order page;
+     * cancelled ones to the cart with "Your order was cancelled.".
+     *
+     * @param \WC_Order $order Order.
+     * @return void Sends JSON and exits when the order is closed.
+     */
+    private function stop_if_order_closed($order) {
+        if ($order->needs_payment()) {
+            return;
+        }
+        if ($order->is_paid()) {
+            wp_send_json_success(array('redirect' => $order->get_checkout_order_received_url()));
+        }
+        wp_send_json_error(array(
+            'code' => 'closed',
+            'message' => $order->has_status('cancelled')
+                ? moneyspace_order_cancelled_notice()
+                : self::otp_text('MONEYSPACE_TMW_ORDER_CLOSED', 'This order can no longer be paid.'),
+            'redirect' => moneyspace_closed_order_url($order),
+        ));
+    }
+
+    /**
+     * Check the order and its key for an OTP page AJAX request.
+     *
+     * @return \WC_Order Sends a JSON error and exits when invalid.
+     */
+    private function ajax_order() {
+        check_ajax_referer('moneyspace_tmw_otp', 'nonce');
+
+        $order_id = isset($_POST['order_id']) ? absint($_POST['order_id']) : 0;
+        $order_key = isset($_POST['order_key']) ? sanitize_text_field(wp_unslash($_POST['order_key'])) : '';
+        $order = wc_get_order($order_id);
+
+        if (!$order || $order->get_payment_method() !== $this->id || !function_exists('moneyspace_can_access_order') || !moneyspace_can_access_order($order, $order_key)) {
+            wp_send_json_error(array('code' => 'error', 'message' => __('Invalid order.', 'money-space')));
+        }
+        return $order;
+    }
+
+    /**
+     * AJAX: OTP page status check. Reads the order only (no MoneySpace call).
+     */
+    public function ajax_order_status() {
+        $order = $this->ajax_order();
+        $this->stop_if_order_closed($order);
+        wp_send_json_success(array('status' => 'pending'));
+    }
+
+    /**
+     * AJAX: "Cancel order" on the OTP page.
+     *
+     * MoneySpace is asked first: a paid order is marked paid instead, and when
+     * the status cannot be confirmed the order is not cancelled. Cancelling
+     * voids the MoneySpace transaction (maybe_void_on_cancel).
+     */
+    public function ajax_cancel_order() {
+        $order = $this->ajax_order();
+        $this->stop_if_order_closed($order);
+
+        if ('' !== (string) $order->get_meta('MONEYSPACE_TRANSACTION_ORDERID', true)) {
+            $result = moneyspace_tmw_resolve_status($order);
+            if ('success' === $result['status'] || 'cancelled' === $result['status']) {
+                // Paid after all, or already cancelled at MoneySpace.
+                $this->stop_if_order_closed(wc_get_order($order->get_id()));
+            }
+            if (null === $result['status']) {
+                wp_send_json_error(array('code' => 'error', 'message' => moneyspace_cancel_failed_notice()));
+            }
+            $order = wc_get_order($order->get_id());
+        }
+
+        $order->update_status('cancelled', 'Cancelled by the customer on the TrueMoney Wallet OTP page.');
+        $this->stop_if_order_closed(wc_get_order($order->get_id()));
+    }
+
     private function forget_otp_token($order) {
         $order->delete_meta_data('MONEYSPACE_TMW_OTP_TOKEN');
         $order->delete_meta_data('MONEYSPACE_TMW_OTP_SENT_AT');

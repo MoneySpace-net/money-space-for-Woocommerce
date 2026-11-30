@@ -42,15 +42,21 @@ if ( ! moneyspace_can_access_order( $moneyspace_order, $moneyspace_provided_key 
 nocache_headers();
 
 $moneyspace_received_url = $moneyspace_order->get_checkout_order_received_url();
+// "Cancel order" button on the QR page, rather than the QR expiring.
+$moneyspace_by_customer = isset( $_GET['by'] ) && 'customer' === sanitize_key( wp_unslash( $_GET['by'] ) );
 $moneyspace_payment_type = (string) $moneyspace_order->get_meta( 'MONEYSPACE_PAYMENT_TYPE', true );
 
 // Leave the order untouched unless it is an unpaid QR order.
 if (
     MONEYSPACE_ID_QRPROM !== $moneyspace_order->get_payment_method()
     || ( '' !== $moneyspace_payment_type && 'Qrnone' !== $moneyspace_payment_type )
-    || ! $moneyspace_order->needs_payment()
 ) {
     wp_safe_redirect( $moneyspace_received_url );
+    exit;
+}
+if ( ! $moneyspace_order->needs_payment() ) {
+    // Paid, or cancelled already (e.g. by the payment status check).
+    wp_safe_redirect( moneyspace_closed_order_url( $moneyspace_order ) );
     exit;
 }
 
@@ -66,6 +72,14 @@ if ( '' !== $moneyspace_transaction ) {
 
     // Paid, or the API could not confirm it is unpaid: never cancel.
     if ( 'unpaid' !== $moneyspace_qr_status ) {
+        if ( 'unknown' === $moneyspace_qr_status && $moneyspace_by_customer ) {
+            // The customer asked to cancel: say it did not work.
+            if ( WC()->session ) {
+                wc_add_notice( moneyspace_cancel_failed_notice(), 'error' );
+            }
+            wp_safe_redirect( wc_get_cart_url() );
+            exit;
+        }
         wp_safe_redirect( $moneyspace_received_url );
         exit;
     }
@@ -86,8 +100,13 @@ if ( '' !== $moneyspace_transaction ) {
 }
 
 do_action( 'woocommerce_cancelled_order', $moneyspace_order_id );
-$moneyspace_order->update_status( 'cancelled', 'QR code expired without payment.' );
-wp_safe_redirect( $moneyspace_order->get_cancel_order_url() );
+$moneyspace_order->update_status(
+    'cancelled',
+    $moneyspace_by_customer ? 'Cancelled by the customer on the QR payment page.' : 'QR code expired without payment.'
+);
+// Cart with "Your order was cancelled." (get_cancel_order_url() is HTML-escaped
+// and would ask WooCommerce to cancel the order a second time).
+wp_safe_redirect( moneyspace_closed_order_url( $moneyspace_order ) );
 exit;
 
 /**

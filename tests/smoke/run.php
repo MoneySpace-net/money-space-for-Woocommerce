@@ -364,6 +364,7 @@ function mst_suite( $mode, $view_dir, $verbose ) {
 	mst_suite_info();
 	mst_suite_process_payment();
 	mst_suite_check_payment();
+	mst_suite_cart_block_notice();
 	mst_suite_templates();
 	mst_suite_webhook();
 	mst_suite_tmw();
@@ -471,10 +472,11 @@ function mst_suite_cancel() {
 	$run = function ( WC_Order $order, array $get, array $api = array() ) {
 		return mst_case(
 			array(
-				'view' => 'cancel.php',
-				'pid'  => $order->get_id(),
-				'get'  => $get,
-				'api'  => $api,
+				'view'    => 'cancel.php',
+				'pid'     => $order->get_id(),
+				'get'     => $get,
+				'api'     => $api,
+				'session' => true,
 			)
 		);
 	};
@@ -547,6 +549,69 @@ function mst_suite_cancel() {
 	$r = $run( $o, array( 'key' => $o->get_order_key(), 'ms_nonce' => $nonce( $o ) ) );
 	$a = mst_reload( $o->get_id() );
 	mst_check( 'C10', 'QR order without a MoneySpace transaction -> cancelled', 'cancelled' === $a->get_status(), mst_describe( $r, $a ) );
+
+	// After cancelling: cart page with WooCommerce's notice, not the order-received page.
+	$o = mst_new_order( 'pending', MONEYSPACE_ID_QRPROM, mst_qr_meta() );
+	$r = $run( $o, array( 'key' => $o->get_order_key(), 'ms_nonce' => $nonce( $o ) ), array( 'check_payment' => 'cancel' ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'C11', 'Cancelled QR order -> cart page with "Your order was cancelled." notice', 'cancelled' === $a->get_status() && wc_get_cart_url() === $r['redirect'] && mst_has_cancel_notice( $r ), mst_describe( $r, $a ) . ' redirect=' . $r['redirect'] . ' notices=' . wp_json_encode( $r['notices'] ) );
+
+	// Link opened again (or after the status check closed the order): same page, no API call.
+	$r = $run( $a, array( 'key' => $a->get_order_key(), 'ms_nonce' => $nonce( $a ) ), array( 'check_payment' => 'unpaid' ) );
+	mst_check( 'C12', 'Cancel link on a cancelled QR order -> cart page with notice, no API call', wc_get_cart_url() === $r['redirect'] && mst_has_cancel_notice( $r ) && empty( $r['calls'] ), mst_describe( $r ) . ' redirect=' . $r['redirect'] );
+
+	// "Cancel order" button on the QR page.
+	$o = mst_new_order( 'pending', MONEYSPACE_ID_QRPROM, mst_qr_meta() );
+	$r = $run( $o, array( 'key' => $o->get_order_key(), 'ms_nonce' => $nonce( $o ), 'by' => 'customer' ), array( 'check_payment' => 'unpaid' ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'C13', 'Cancel button: unpaid QR order -> cancelled, note says customer, cart with notice', 'cancelled' === $a->get_status() && (bool) preg_grep( '/Cancelled by the customer on the QR payment page/', mst_notes( $o->get_id() ) ) && wc_get_cart_url() === $r['redirect'] && mst_has_cancel_notice( $r ), mst_describe( $r, $a ) );
+
+	$o = mst_new_order( 'pending', MONEYSPACE_ID_QRPROM, mst_qr_meta() );
+	$r = $run( $o, array( 'key' => $o->get_order_key(), 'ms_nonce' => $nonce( $o ), 'by' => 'customer' ), array( 'check_payment' => 'error' ) );
+	$a = mst_reload( $o->get_id() );
+	$failed_notice = false !== strpos( wp_json_encode( $r['notices']['error'] ?? array() ), wp_json_encode( moneyspace_cancel_failed_notice() ) );
+	mst_check( 'C14', 'Cancel button, payment status unknown -> order kept, cart with "could not cancel" notice', 'pending' === $a->get_status() && wc_get_cart_url() === $r['redirect'] && $failed_notice, mst_describe( $r, $a ) . ' notices=' . wp_json_encode( $r['notices'] ) );
+}
+
+/**
+ * Cancel notice on a cart page built with the Cart block.
+ *
+ * @return void
+ */
+function mst_suite_cart_block_notice() {
+	echo "\n[Cart block notice]\n";
+
+	$o    = mst_new_order( 'cancelled', MONEYSPACE_ID_QRPROM, mst_qr_meta() );
+	$r    = mst_case( array( 'call' => 'render_cart_block', 'pid' => $o->get_id(), 'notice' => true ) );
+	$out  = (string) ( $r['output'] ?? '' );
+	$text = esc_html( moneyspace_order_cancelled_notice() );
+	mst_check(
+		'CB1',
+		'Cart block shows "Your order was cancelled." once, other notices kept in the session',
+		1 === substr_count( $out, $text ) && strpos( $out, $text ) < strpos( $out, 'wp-block-woocommerce-cart' ) && ! mst_has_cancel_notice( $r ) && false !== strpos( wp_json_encode( $r['notices'] ), 'Other plugin notice' ) && empty( $r['fatal'] ),
+		mst_describe( $r ) . ' notices=' . wp_json_encode( $r['notices'] )
+	);
+
+	$r = mst_case( array( 'call' => 'render_cart_block', 'pid' => $o->get_id(), 'failed' => true ) );
+	mst_check( 'CB3', 'Cart block shows the "could not cancel" notice', false !== strpos( (string) ( $r['output'] ?? '' ), esc_html( moneyspace_cancel_failed_notice() ) ) && empty( $r['fatal'] ), mst_describe( $r ) );
+
+	$r = mst_case( array( 'call' => 'render_cart_block', 'pid' => $o->get_id() ) );
+	mst_check( 'CB2', 'Cart block without the notice -> unchanged', false === strpos( (string) ( $r['output'] ?? '' ), $text ) && empty( $r['fatal'] ), mst_describe( $r ) );
+}
+
+/**
+ * Whether a case added WooCommerce's "Your order was cancelled." notice.
+ *
+ * @param array $r Case result.
+ * @return bool
+ */
+function mst_has_cancel_notice( array $r ) {
+	foreach ( (array) ( $r['notices']['notice'] ?? array() ) as $notice ) {
+		if ( false !== strpos( wp_json_encode( $notice ), wp_json_encode( __( 'Your order was cancelled.', 'woocommerce' ) ) ) ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**
@@ -682,10 +747,11 @@ function mst_suite_check_payment() {
 	$run = function ( WC_Order $order, array $get, array $api ) {
 		return mst_case(
 			array(
-				'view' => 'check-payment.php',
-				'pid'  => $order->get_id(),
-				'get'  => $get,
-				'api'  => $api,
+				'view'    => 'check-payment.php',
+				'pid'     => $order->get_id(),
+				'get'     => $get,
+				'api'     => $api,
+				'session' => true,
 			)
 		);
 	};
@@ -714,6 +780,24 @@ function mst_suite_check_payment() {
 	);
 	$a = mst_reload( $o->get_id() );
 	mst_check( 'K3', 'Polling a completed order (success status = processing) -> stays completed', 'completed' === $a->get_status(), mst_describe( $r, $a ) );
+
+	// Cancelled on the MoneySpace side: reported to the page, which goes to the cancel route.
+	$o    = mst_new_order( 'pending', MONEYSPACE_ID_QRPROM, mst_qr_meta() );
+	$r    = $run( $o, array( 'key' => $o->get_order_key() ), array( 'check_payment' => 'cancel' ) );
+	$a    = mst_reload( $o->get_id() );
+	$json = json_decode( (string) ( $r['output'] ?? '' ), true );
+	mst_check( 'K4', 'MoneySpace says Cancel -> status "Cancel" returned to the page', 'Cancel' === ( $json['status'] ?? null ) && 'pending' === $a->get_status(), mst_describe( $r, $a ) );
+
+	// Order no longer needs payment (e.g. cancelled by WooCommerce): no API call, page sent on.
+	foreach ( array( 'cancelled', 'processing' ) as $status ) {
+		$o    = mst_new_order( $status, MONEYSPACE_ID_QRPROM, mst_qr_meta() );
+		$r    = $run( $o, array( 'key' => $o->get_order_key() ), array( 'check_payment' => 'paid' ) );
+		$a    = mst_reload( $o->get_id() );
+		$json = json_decode( (string) ( $r['output'] ?? '' ), true );
+		$want = 'cancelled' === $status ? wc_get_cart_url() : $o->get_checkout_order_received_url();
+		$page = 'cancelled' === $status ? 'cart page with notice' : 'order page';
+		mst_check( 'K5', "Polling a $status order -> no API call, page sent to the $page", empty( $r['calls'] ) && $want === ( $json['redirect_url'] ?? null ) && $status === $a->get_status() && ( 'cancelled' !== $status || mst_has_cancel_notice( $r ) ), mst_describe( $r, $a ) . ' json=' . wp_json_encode( $json ) );
+	}
 }
 
 /**
@@ -737,8 +821,16 @@ function mst_suite_templates() {
 		$ok  = empty( $r['fatal'] )
 			&& false !== strpos( $out, 'data:image/png;base64' )
 			&& preg_match( '#var cancelUrl = "[^"]*ms\\\\?/cancel\\\\?/' . $o->get_id() . '\?[^"]*ms_nonce=[0-9a-f]{10}#', $out )
-			&& false !== strpos( $out, $o->get_order_key() );
-		mst_check( 'T1', "$template renders QR image and a cancel link with nonce + key", (bool) $ok, mst_describe( $r ) );
+			&& false !== strpos( $out, $o->get_order_key() )
+			&& false !== strpos( $out, 'id="moneyspace_qr_cancel"' )
+			&& preg_match( '#var customerCancelUrl = "[^"]*ms_nonce=[0-9a-f]{10}[^"]*by=customer#', $out );
+		mst_check( 'T1', "$template renders QR image, cancel links with nonce + key, and a Cancel order button", (bool) $ok, mst_describe( $r ) );
+
+		// Save the page script for tests/smoke/qr-page.test.js (run by run.sh on the host).
+		if ( preg_match( '#(var autoCheckIntervalMs.*?)</script>#s', $out, $m ) ) {
+			wp_mkdir_p( __DIR__ . '/.out' );
+			file_put_contents( __DIR__ . '/.out/qr-page.js', $m[1] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		}
 	}
 }
 
@@ -1037,6 +1129,7 @@ function mst_suite_tmw_otp( callable $tmw ) {
 		false !== strpos( $out, '081-xxx-5678' ) && false === strpos( $out, '0812345678' ) && false !== strpos( $out, 'id="moneyspace_tmw_otp_sent_at"' ) && false !== strpos( $out, 'markSent(sentAtMs)' ) && false !== strpos( $out, 'id="moneyspace_tmw_otp_restart"' ) && empty( $r['fatal'] ),
 		mst_describe( $r )
 	);
+	mst_check( 'TM8b', 'OTP page has a "Cancel order" button and checks the order status', false !== strpos( $out, 'id="moneyspace_tmw_otp_cancel"' ) && false !== strpos( $out, "post('moneyspace_tmw_order_status'" ) && false !== strpos( $out, "post('moneyspace_tmw_cancel'" ), mst_describe( $r ) );
 	mst_check( 'TM9', 'OTP token from do-payment is saved through the order API', 'mst-otp-token' === $a->get_meta( 'MONEYSPACE_TMW_OTP_TOKEN' ), 'token=' . var_export( $a->get_meta( 'MONEYSPACE_TMW_OTP_TOKEN' ), true ) );
 
 	foreach ( array( 'wrong' => 'wrong OTP', 'limit' => 'second try on a rejected OTP' ) as $mode => $label ) {
@@ -1256,6 +1349,89 @@ function mst_suite_tmw_pending( callable $tmw ) {
 	$call( 'tmw_recheck', $o, array( 'tmw_inquiry' => 'unpaid' ), array( 'attempt' => $last ) );
 	$stop = ! wp_next_scheduled( 'moneyspace_tmw_recheck', array( $o->get_id(), $last + 1 ) );
 	mst_check( 'TM34', "Re-check: still pending -> next check scheduled; stops after attempt $last", $next && $stop, 'next=' . var_export( $next, true ) . ' stop=' . var_export( $stop, true ) );
+
+	// Order cancelled while the customer is still on the OTP page, and the void
+	// was skipped (status unknown), so the OTP token is still there.
+	$otp_post = function ( $action, WC_Order $order, array $post = array(), array $api = array() ) {
+		$r    = mst_case(
+			array(
+				'call' => $action,
+				'view' => $action,
+				'pid'  => $order->get_id(),
+				'api'  => array_merge( array( 'tmw_submit' => 'ok', 'tmw_resend' => 'ok', 'tmw_inquiry' => 'paid' ), $api ),
+				'post' => array_merge(
+					array(
+						'nonce'     => '__NONCE__:moneyspace_tmw_otp',
+						'order_id'  => $order->get_id(),
+						'order_key' => $order->get_order_key(),
+					),
+					$post
+				),
+			)
+		);
+		$json = json_decode( trim( (string) ( $r['output'] ?? '' ) ), true );
+		return array( $r, is_array( $json ) ? $json : array() );
+	};
+	$o = $tmw( 'pending', array( 'MONEYSPACE_TMW_OTP_TOKEN' => 'mst-otp-token' ) );
+	$call( 'cancel_order', $o, array( 'tmw_inquiry' => 'error' ) );
+	$token = mst_reload( $o->get_id() )->get_meta( 'MONEYSPACE_TMW_OTP_TOKEN' );
+	foreach ( array( 'tmw_submit_otp' => array( 'TM35', 'Submit OTP', array( 'otp' => '123456' ) ), 'tmw_resend_otp' => array( 'TM36', 'Resend OTP', array() ) ) as $action => $c ) {
+		list( $r, $json ) = $otp_post( $action, $o, $c[2] );
+		$a                = mst_reload( $o->get_id() );
+		mst_check(
+			$c[0],
+			"{$c[1]} on an order cancelled meanwhile -> no MoneySpace call, sent to the cart with the notice",
+			'mst-otp-token' === $token && empty( $r['calls'] ) && 'closed' === ( $json['data']['code'] ?? '' ) && wc_get_cart_url() === ( $json['data']['redirect'] ?? '' ) && mst_has_cancel_notice( $r ) && 'cancelled' === $a->get_status(),
+			'token=' . var_export( $token, true ) . ' json=' . wp_json_encode( $json ) . ' ' . mst_describe( $r, $a )
+		);
+	}
+
+	$o = $tmw( 'processing', array( 'MONEYSPACE_TMW_OTP_TOKEN' => 'mst-otp-token' ) );
+	list( $r, $json ) = $otp_post( 'tmw_submit_otp', $o, array( 'otp' => '123456' ) );
+	mst_check( 'TM37', 'Submit OTP on an order already paid -> no MoneySpace call, sent to the order page', empty( $r['calls'] ) && true === ( $json['success'] ?? null ) && $o->get_checkout_order_received_url() === ( $json['data']['redirect'] ?? '' ), 'json=' . wp_json_encode( $json ) . ' ' . mst_describe( $r ) );
+
+	// OTP page status check: reads the order only.
+	$tmw_order = function ( $status = 'pending' ) use ( $tmw ) {
+		return $tmw( $status, array( 'MONEYSPACE_TMW_OTP_TOKEN' => 'mst-otp-token' ) );
+	};
+	$o = $tmw_order();
+	list( $r, $json ) = $otp_post( 'tmw_order_status', $o );
+	mst_check( 'TM38', 'Status check on a pending order -> stays on the page, no MoneySpace call', empty( $r['calls'] ) && true === ( $json['success'] ?? null ) && empty( $json['data']['redirect'] ), 'json=' . wp_json_encode( $json ) . ' ' . mst_describe( $r ) );
+
+	$o = $tmw_order( 'processing' );
+	list( $r, $json ) = $otp_post( 'tmw_order_status', $o );
+	$ok_paid = $o->get_checkout_order_received_url() === ( $json['data']['redirect'] ?? '' );
+	$o = $tmw_order();
+	$call( 'cancel_order', $o, array( 'tmw_inquiry' => 'unpaid' ) );
+	list( $r, $json ) = $otp_post( 'tmw_order_status', $o );
+	mst_check( 'TM39', 'Status check: paid order -> order page; cancelled order -> cart with notice; no MoneySpace call', $ok_paid && wc_get_cart_url() === ( $json['data']['redirect'] ?? '' ) && mst_has_cancel_notice( $r ) && empty( $r['calls'] ), 'json=' . wp_json_encode( $json ) . ' ' . mst_describe( $r ) );
+
+	// "Cancel order" on the OTP page.
+	$o = $tmw_order();
+	list( $r, $json ) = $otp_post( 'tmw_cancel', $o, array(), array( 'tmw_inquiry' => 'unpaid' ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'TM40', 'Cancel: MoneySpace says unpaid -> order cancelled and voided, cart with notice, note says customer', 'cancelled' === $a->get_status() && mst_called( $r, $void ) && wc_get_cart_url() === ( $json['data']['redirect'] ?? '' ) && mst_has_cancel_notice( $r ) && $notes( $o, '/Cancelled by the customer on the TrueMoney Wallet OTP page/' ), 'json=' . wp_json_encode( $json ) . ' ' . mst_describe( $r, $a ) );
+
+	$o = $tmw_order();
+	list( $r, $json ) = $otp_post( 'tmw_cancel', $o, array(), array( 'tmw_inquiry' => 'paid' ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'TM41', 'Cancel: MoneySpace says paid -> order paid, not cancelled or voided, sent to the order page', $a->is_paid() && ! mst_called( $r, $void ) && $o->get_checkout_order_received_url() === ( $json['data']['redirect'] ?? '' ), 'json=' . wp_json_encode( $json ) . ' ' . mst_describe( $r, $a ) );
+
+	$o = $tmw_order();
+	list( $r, $json ) = $otp_post( 'tmw_cancel', $o, array(), array( 'tmw_inquiry' => 'error' ) );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'TM42', 'Cancel: status unknown -> order kept, customer told to try again, nothing voided', 'pending' === $a->get_status() && ! mst_called( $r, $void ) && empty( $json['data']['redirect'] ) && moneyspace_cancel_failed_notice() === ( $json['data']['message'] ?? '' ), 'json=' . wp_json_encode( $json ) . ' ' . mst_describe( $r, $a ) );
+
+	$o = $tmw( 'pending' ); // OTP step never reached: nothing at MoneySpace.
+	$o->delete_meta_data( 'MONEYSPACE_TRANSACTION_ORDERID' );
+	$o->save();
+	list( $r, $json ) = $otp_post( 'tmw_cancel', $o );
+	$a = mst_reload( $o->get_id() );
+	mst_check( 'TM43', 'Cancel before any MoneySpace transaction -> cancelled without calling MoneySpace', 'cancelled' === $a->get_status() && empty( $r['calls'] ) && wc_get_cart_url() === ( $json['data']['redirect'] ?? '' ), 'json=' . wp_json_encode( $json ) . ' ' . mst_describe( $r, $a ) );
+
+	$other = mst_new_order( 'pending', MONEYSPACE_ID_QRPROM, mst_qr_meta() );
+	list( $r, $json ) = $otp_post( 'tmw_cancel', $other );
+	mst_check( 'TM44', 'Cancel action on a non-TMW order -> rejected, order unchanged', 'pending' === mst_reload( $other->get_id() )->get_status() && false === ( $json['success'] ?? null ) && empty( $r['calls'] ), 'json=' . wp_json_encode( $json ) );
 }
 
 /**

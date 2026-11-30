@@ -137,6 +137,10 @@ define('MONEYSPACE_TMW_OTP_CONFIRMED', 'ชำระเงินสำเร็�
 define('MONEYSPACE_TMW_OTP_NETWORK', 'เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
 define('MONEYSPACE_TMW_OTP_NOT_CONFIRMED', 'ไม่สามารถยืนยันการชำระเงินได้ กรุณาติดต่อร้านค้า');
 define('MONEYSPACE_TMW_ALREADY_PAID', 'คำสั่งซื้อนี้ชำระเงินเรียบร้อยแล้ว');
+define('MONEYSPACE_TMW_ORDER_CLOSED', 'คำสั่งซื้อนี้ไม่สามารถชำระเงินได้แล้ว');
+define('MONEYSPACE_CANCEL_ORDER', 'ยกเลิกคำสั่งซื้อ');
+define('MONEYSPACE_CANCEL_ORDER_CONFIRM', 'ต้องการยกเลิกคำสั่งซื้อนี้ใช่หรือไม่?');
+define('MONEYSPACE_CANCEL_ORDER_FAILED', 'ไม่สามารถยกเลิกคำสั่งซื้อได้ในขณะนี้ กรุณาลองใหม่อีกครั้งหรือติดต่อร้านค้า');
 define('MONEYSPACE_TMW_VIEW_ORDER', 'ดูคำสั่งซื้อ');
 define('MONEYSPACE_TMW_CHECK_LATER', 'ยังตรวจสอบการชำระเงินครั้งก่อนไม่ได้ กรุณาโหลดหน้านี้ใหม่อีกครั้งในอีกสักครู่');
 
