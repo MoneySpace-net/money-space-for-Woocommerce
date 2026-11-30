@@ -9,6 +9,9 @@ How to release a new version of the plugin to WordPress.org (SVN) and GitHub.
       `moneyspace_payment_gateway.php` (` * Version:`), `readme.txt` (`Stable tag:`) and `package.json`.
 - [ ] Changelog entry with the release date in `readme.txt`, `changelog.txt` and `readme.md`.
       Public repository: describe security fixes in neutral terms until the release is out.
+- [ ] Security fixes reported by someone: credit them in the changelog of all three files, in the
+      release commit itself (not earlier: the repository is public). Use the name they agreed to, e.g.
+      `* Security: <what was fixed>. Reported by <name>`.
 - [ ] `WC tested up to` / `Tested up to` match the versions you tested.
 - [ ] Smoke tests pass in all storage modes (local Docker store only):
 
@@ -59,6 +62,9 @@ Then review and commit:
   `assets/js/frontend/blocks-ms-tmw.*`.
 
 The empty `assets/css/` and `languages/` directories on trunk are also deleted; nothing uses them.
+
+Stores that copy the new files over the old folder (FTP) instead of updating from wp-admin keep the old
+files; 3.2.0 deletes them once on load (`moneyspace_obsolete_files()` in `includes/helper.php`).
 
 ## 3. GitHub
 

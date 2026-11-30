@@ -196,6 +196,17 @@ if ( ! empty( $mst_in['call'] ) ) {
 			wc_add_notice( 'Other plugin notice', 'notice' );
 			echo do_blocks( '<!-- wp:woocommerce/cart --><div class="wp-block-woocommerce-cart"></div><!-- /wp:woocommerce/cart -->' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			break;
+		case 'thankyou_text':
+			// What the order-received page runs for its "Thank you" text.
+			echo esc_html( apply_filters( 'woocommerce_thankyou_order_received_text', 'MST-THANKS', $mst_order ) );
+			break;
+		case 'cleanup_files':
+			moneyspace_remove_obsolete_files();
+			break;
+		case 'uninstall':
+			define( 'WP_UNINSTALL_PLUGIN', 'money-space/moneyspace_payment_gateway.php' );
+			include \MoneySpace\MoneySpacePayment::plugin_abspath() . 'uninstall.php';
+			break;
 		case 'cancel_order':
 			$mst_order->update_status( 'cancelled', 'Smoke test cancel.' );
 			break;

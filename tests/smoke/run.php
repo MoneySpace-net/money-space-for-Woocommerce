@@ -371,6 +371,111 @@ function mst_suite( $mode, $view_dir, $verbose ) {
 	mst_suite_installment();
 	mst_suite_card_qr_checkout();
 	mst_suite_logs();
+	mst_suite_housekeeping(); // Last: runs uninstall.php, which drops the log table.
+}
+
+/**
+ * Order-received page, registered gateways, old file cleanup and uninstall.
+ *
+ * @return void
+ */
+function mst_suite_housekeeping() {
+	global $wpdb;
+	echo "\n[Housekeeping]\n";
+
+	// Order-received page: no MoneySpace call, whatever the payment method.
+	$orders = array(
+		'bacs'                  => mst_new_order( 'processing', 'bacs' ),
+		'card'                  => mst_new_order( 'processing', MONEYSPACE_ID, array( 'MONEYSPACE_PAYMENT_TYPE' => 'Card' ) ),
+		'QR with old meta'      => mst_new_order( 'pending', MONEYSPACE_ID_QRPROM, array( 'MNS_PAYMENT_TYPE' => 'Qrnone', 'MNS_transaction_orderid' => 'OLD1', 'MNS_transaction' => 'OLDTX' ) ),
+	);
+	foreach ( $orders as $label => $o ) {
+		$r = mst_case( array( 'call' => 'thankyou_text', 'view' => 'thankyou_text', 'pid' => $o->get_id(), 'api' => array( 'check_order' => 'cancel', 'check_payment' => 'cancel' ) ) );
+		$a = mst_reload( $o->get_id() );
+		mst_check( 'TY1', "Order-received page ($label order) -> no MoneySpace call, order unchanged", empty( $r['calls'] ) && $o->get_status() === $a->get_status() && false !== strpos( (string) $r['output'], 'MST-THANKS' ) && empty( $r['fatal'] ), mst_describe( $r, $a ) );
+	}
+
+	// Every gateway class WooCommerce is given exists.
+	$missing = array();
+	foreach ( apply_filters( 'woocommerce_payment_gateways', array() ) as $gateway ) {
+		if ( is_string( $gateway ) && ! class_exists( $gateway ) ) {
+			$missing[] = $gateway;
+		}
+	}
+	mst_check( 'W5', 'No gateway class is registered that does not exist', ! $missing, 'missing: ' . implode( ', ', $missing ) );
+
+	// Old files: none of the listed paths is a current file, also on case-insensitive file systems.
+	$base    = \MoneySpace\MoneySpacePayment::plugin_abspath();
+	$current = array();
+	$it      = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $base, FilesystemIterator::SKIP_DOTS ) );
+	foreach ( $it as $file ) {
+		$relative = substr( $file->getPathname(), strlen( $base ) );
+		if ( ! preg_match( '#^(\.git|node_modules|tests)/#', $relative ) ) {
+			$current[ strtolower( $relative ) ] = true;
+		}
+	}
+	$clash = array_filter(
+		moneyspace_obsolete_files(),
+		function ( $path ) use ( $current ) {
+			return isset( $current[ strtolower( $path ) ] );
+		}
+	);
+	mst_check( 'CL1', 'Old file list (' . count( moneyspace_obsolete_files() ) . ' files) names no current plugin file', ! $clash, 'clash: ' . implode( ', ', $clash ) );
+
+	// Old files left by an FTP copy are deleted once; current files are kept.
+	$planted = array( 'router/info.php', 'MNS_Bootstrapper.php', 'includes/libs/vue@2/dist/vue.js' );
+	$made    = array();
+	foreach ( $planted as $path ) {
+		$dir = dirname( $base . $path );
+		while ( ! is_dir( $dir ) ) {
+			$made[] = $dir;
+			$dir    = dirname( $dir );
+		}
+		wp_mkdir_p( dirname( $base . $path ) );
+		file_put_contents( $base . $path, "<?php // old\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+	}
+	$keep = array( 'mns-bootstrapper.php', 'view/info.php', 'router/class-mns-info.php', 'includes/helper.php' );
+	delete_option( 'moneyspace_files_cleanup' );
+	$r    = mst_case( array( 'call' => 'cleanup_files', 'view' => 'cleanup_files', 'pid' => 0 ) );
+	$left = array_filter(
+		$planted,
+		function ( $path ) use ( $base ) {
+			return file_exists( $base . $path );
+		}
+	);
+	$lost = array_filter(
+		$keep,
+		function ( $path ) use ( $base ) {
+			return ! file_exists( $base . $path );
+		}
+	);
+	foreach ( array_reverse( array_unique( $made ) ) as $dir ) {
+		@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+	}
+	mst_check( 'CL2', 'Old files left by an FTP copy are deleted; current files are kept', ! $left && ! $lost && '3.2.0' === get_option( 'moneyspace_files_cleanup' ) && empty( $r['fatal'] ), 'left: ' . implode( ', ', $left ) . ' lost: ' . implode( ', ', $lost ) . ' ' . mst_describe( $r ) );
+
+	file_put_contents( $base . 'router/info.php', "<?php // old\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+	mst_case( array( 'call' => 'cleanup_files', 'view' => 'cleanup_files', 'pid' => 0 ) );
+	$again = file_exists( $base . 'router/info.php' );
+	wp_delete_file( $base . 'router/info.php' );
+	mst_check( 'CL3', 'Cleanup runs once per release (not on every request)', $again, 'file was deleted again' );
+
+	// uninstall.php opened directly (no WordPress): exits quietly.
+	$out = shell_exec( 'php ' . escapeshellarg( $base . 'uninstall.php' ) . ' 2>&1' );
+	mst_check( 'U1', 'uninstall.php opened directly -> no output, no error', '' === trim( (string) $out ), 'output: ' . $out );
+
+	// Real uninstall: log table and its options removed, settings and credentials kept.
+	$secret = get_option( 'moneyspace_secret_key' );
+	$table  = $wpdb->prefix . 'ms_logs';
+	$r      = mst_case( array( 'call' => 'uninstall', 'view' => 'uninstall', 'pid' => 0 ) );
+	$exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	wp_cache_delete( 'alloptions', 'options' );
+	mst_check(
+		'U2',
+		'Uninstall -> log table and its options removed, MoneySpace settings and credentials kept',
+		! $exists && false === get_option( 'moneyspace_ms_logs_table_ready' ) && $secret === get_option( 'moneyspace_secret_key' ) && false !== get_option( 'woocommerce_' . MONEYSPACE_ID_QRPROM . '_settings' ) && empty( $r['fatal'] ),
+		'table exists=' . var_export( $exists, true ) . ' ' . mst_describe( $r )
+	);
 }
 
 /**

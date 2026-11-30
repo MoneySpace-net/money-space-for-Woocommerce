@@ -1,6 +1,6 @@
 # 🚀 MoneySpace Payment Gateway for WooCommerce
 
-[![WordPress](https://img.shields.io/badge/WordPress-4.9+-blue.svg)](https://wordpress.org/)
+[![WordPress](https://img.shields.io/badge/WordPress-6.2+-blue.svg)](https://wordpress.org/)
 [![WooCommerce](https://img.shields.io/badge/WooCommerce-8.0+-purple.svg)](https://woocommerce.com/)
 [![PHP](https://img.shields.io/badge/PHP-7.4+-777BB4.svg)](https://php.net/)
 [![License](https://img.shields.io/badge/License-GPL--2.0+-red.svg)](LICENSE)
@@ -484,9 +484,14 @@ A comprehensive WordPress/WooCommerce payment gateway plugin that enables secure
 - 2026-11-30 : Improve: Debug log stores only the order ID, amount and API status; old entries are cleared on update and new ones expire after 30 days
 - 2026-11-30 : Improve: QR PromptPay countdown uses the exact expiry time, in any time zone
 - 2026-11-30 : Improve: Browsers load the updated checkout stylesheet after a plugin update
+- 2026-11-30 : Improve: Order-received page no longer calls the MoneySpace API
+- 2026-11-30 : Improve: Deleting the plugin removes its debug log table and scheduled events; settings and credentials are kept
+- 2026-11-30 : Improve: Files removed or renamed in this release are deleted after the update, also when files are copied over the old folder
 - 2026-11-30 : Compatibility: QR cancel route reads order data through WooCommerce order APIs (HPOS)
 - 2026-11-30 : Compatibility: Declares support for WooCommerce High-Performance Order Storage (HPOS) and Cart/Checkout Blocks, and lists WooCommerce as a required plugin
+- 2026-11-30 : Compatibility: Requires WordPress 6.2 or later, as WooCommerce 8.0 does
 - 2026-11-30 : Dev: Plugin files renamed to follow WordPress file naming conventions
+- 2026-11-30 : Dev: Removed the registration of a payment gateway class that no longer exists
 - 2026-11-30 : Fix: Monthly installments keep the selected bank and term on stores using HPOS (High-Performance Order Storage)
 - 2026-11-30 : Fix: QR PromptPay checks the length of the newly entered message to the merchant and saves it correctly on HPOS stores
 - 2026-11-30 : Fix: QR PromptPay gateway now reads its own "order status after payment" and template settings instead of the Card gateway's

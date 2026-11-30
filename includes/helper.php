@@ -794,120 +794,99 @@ function moneyspace_wc_renaming_order_status( $order_statuses ) {
     return $order_statuses;
 }
 
+/**
+ * Deprecated: checked the payment status from the order-received page.
+ *
+ * It read order meta that is no longer written, so it called MoneySpace with an
+ * empty order ID on every order-received page (any payment method). Payment
+ * status is handled by the return route, QR polling, the webhook and the TMW
+ * inquiry. Kept as a no-op so code that calls it does not fail.
+ *
+ * @deprecated 3.2.0
+ * @param \WC_Order $order Order.
+ * @return false
+ */
 function moneyspace_update_order_status($order) {
+    _deprecated_function(__FUNCTION__, '3.2.0');
+    return false;
+}
 
-    if ($order) {
-        $payment_gateway_id = MONEYSPACE_ID;
-        $payment_gateway_qr_id = MONEYSPACE_ID_QRPROM;
-        $payment_gateway_installment_id = MONEYSPACE_ID_INSTALLMENT;
-    
-        $payment_gateways = WC_Payment_Gateways::instance();
-        $payment_gateway = $payment_gateways->payment_gateways()[$payment_gateway_id];
-        $payment_gateway_qr = $payment_gateways->payment_gateways()[$payment_gateway_qr_id];
-        $payment_gateway_installment = $payment_gateways->payment_gateways()[$payment_gateway_installment_id];
-    
-        $ms_secret_id = moneyspace_get_secret_id();
-        $ms_secret_key = moneyspace_get_secret_key();
-        $ms_stock_setting = $payment_gateway->settings['ms_stock_setting'];
-    
-        $ms_order_select = $payment_gateway->settings['order_status_if_success'];
-        $ms_order_select_qr = $payment_gateway_qr->settings['order_status_if_success'];
-        $ms_order_select_installment = $payment_gateway_installment->settings['order_status_if_success'];
+/**
+ * Deprecated: cancelled a MoneySpace transaction from old order meta.
+ *
+ * @deprecated 3.2.0
+ * @param int   $order_id        Order ID.
+ * @param mixed $payment_gateway Unused.
+ * @return void
+ */
+function moneyspace_cancel_payment($order_id, $payment_gateway) {
+    _deprecated_function(__FUNCTION__, '3.2.0');
+}
 
-        $MNS_transaction_orderid = get_post_meta($order->get_id(), 'MNS_transaction_orderid', true);
-        $MNS_PAYMENT_TYPE = get_post_meta($order->get_id(), 'MNS_PAYMENT_TYPE', true);
-        $check_orderid = wp_remote_post(MONEYSPACE_API_URL_CHECK, array(
-            'method' => 'POST',
-            'timeout' => 120,
-            'body' => array(
-                'secret_id' => $ms_secret_id,
-                'secret_key' => $ms_secret_key,
-                'order_id' => $MNS_transaction_orderid,
-            )
-        ));
-    
-        if (!is_wp_error($check_orderid)) {
-            $json_status = json_decode($check_orderid["body"]);
-            
-            // Add safety check for API response
-            if (empty($json_status) || !is_array($json_status) || !isset($json_status[0])) {
-                return false;
-            }
-            
-            // Access the order data using proper property notation
-            $response_data = $json_status[0];
-            $ms_status = isset($response_data->{'order id'}) ? $response_data->{'order id'} : null;
-            
-            // Additional safety check for order status
-            if (empty($ms_status)) {
-                return false;
-            }
-    
-            moneyspace_cancel_payment($order->get_id(), $payment_gateway);
-    
-            if (isset($ms_status->status) && $ms_status->status == "Pay Success") {
-    
-                if($MNS_PAYMENT_TYPE == "Card"){
-    
-                    if(empty($ms_order_select)){
-                        $order->update_status("wc-processing");
-                    }else{
-                        $order->update_status($ms_order_select);
-                    }
-                }else if($MNS_PAYMENT_TYPE == "Qrnone"){
-    
-                    if(empty($ms_order_select_qr)){
-                        $order->update_status("wc-processing");
-                    }else{
-                        $order->update_status($ms_order_select_qr);
-                    }
-                } else if($MNS_PAYMENT_TYPE == "Installment"){
-    
-                    if(empty($ms_order_select_installment)){
-                        $order->update_status("wc-processing");
-                    }else{
-                        $order->update_status($ms_order_select_installment);
-                    }
-                }
-    
-                if ($ms_stock_setting != "Disable") {
-                    wc_reduce_stock_levels($order->get_id());
-                }
-                update_post_meta($order->get_id(), 'MNS_PAYMENT_PAID', $ms_status->amount);
-                update_post_meta($order->get_id(), 'MNS_PAYMENT_STATUS', $ms_status->status);
-            } else if ($ms_status->status == "Cancel") {
-                $order->update_status("wc-cancelled");
-            }
-        } else {
-            
+/**
+ * Plugin files that 3.2.0 removed or renamed.
+ *
+ * Updating from wp-admin replaces the whole plugin folder, but a store that
+ * copies the new files over the old folder (FTP, hosting file manager) keeps
+ * these. They are not loaded any more; moneyspace_remove_obsolete_files()
+ * deletes them. Paths are relative to the plugin folder.
+ *
+ * @return string[]
+ */
+function moneyspace_obsolete_files() {
+    return array(
+        'MNS_Bootstrapper.php',
+        'includes/MNS_Route.class.php',
+        'includes/MNS_Router.class.php',
+        'includes/MNS_Router_Page.class.php',
+        'includes/MNS_Router_Utility.class.php',
+        'includes/assets/js/payment-method/hooks/index.js',
+        'includes/assets/js/payment-method/hooks/use-validate-checkout.js',
+        'includes/blocks/moneyspace-creditcard-installment.php',
+        'includes/blocks/moneyspace-creditcard.php',
+        'includes/blocks/moneyspace-qrcode.php',
+        'includes/js/installment.js',
+        'includes/libs/vue@2/dist/vue.js',
+        'includes/libs/vue@2/dist/vue.min.js',
+        'includes/moneyspace_payment.js',
+        'includes/ms_log.php',
+        'payment-gateway/class-woocommerce-moneyspace-payment-gateway.php',
+        'payment-gateway/class-woocommerce-moneyspace-payment-gateway_QrProm.php',
+        'payment-gateway/class-woocommerce-moneyspace-payment-gateway_installment.php',
+        'router/cancel.php',
+        'router/check-payment.php',
+        'router/info.php',
+        'router/processpayment.php',
+        'router/webhook.php',
+        'templates/qrnone/mns_tpl_qrnone_1.php',
+        'templates/qrnone/mns_tpl_qrnone_2.php',
+        'templates/qrnone/qrnone_form.php',
+    );
+}
+
+/**
+ * Delete the files listed in moneyspace_obsolete_files(), once per release.
+ *
+ * Only these exact paths inside the plugin folder are touched. Files that
+ * cannot be deleted (read-only hosting) are left; the plugin works either way.
+ *
+ * @return void
+ */
+function moneyspace_remove_obsolete_files() {
+    $done = '3.2.0';
+    if ($done === get_option('moneyspace_files_cleanup')) {
+        return;
+    }
+
+    $base = trailingslashit(dirname(__DIR__));
+    foreach (moneyspace_obsolete_files() as $relative) {
+        $path = $base . $relative;
+        if (is_file($path)) {
+            wp_delete_file($path);
         }
-    } else {
-
     }
+    update_option('moneyspace_files_cleanup', $done, true);
 }
-
-function moneyspace_cancel_payment($order_id, $payment_gateway)
-{
-    $MNS_transaction = get_post_meta($order_id, 'MNS_transaction', true);
-
-    $ms_secret_id = moneyspace_get_secret_id();
-    $ms_secret_key = moneyspace_get_secret_key();
-    // trigger kill transaction id
-    $call_cancel = wp_remote_post(MONEYSPACE_CANCEL_TRANSACTION, array(
-        'method' => 'POST',
-        'timeout' => 120,
-        'body' => array(
-            'secret_id' => $ms_secret_id,
-            'secret_key' => $ms_secret_key,
-            'transaction_ID' => $MNS_transaction,
-        )
-    ));
-
-    $json_status = json_decode($call_cancel["body"]);
-    if($json_status[0]->status == "success")
-    {
-        // TODO
-    }
-}
+add_action('init', 'moneyspace_remove_obsolete_files');
 
 ?>

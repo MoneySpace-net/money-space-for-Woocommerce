@@ -11,7 +11,7 @@
  * Domain Path:       /languages
  * Copyright:         Copyright (c) 2024 Money Space
  * License:           GPL-2.0+
- * Requires at least: 4.9
+ * Requires at least: 6.2
  * Requires PHP:      7.4
  * Requires Plugins:  woocommerce
  * WC requires at least: 8.0
@@ -100,7 +100,6 @@ class MoneySpacePayment {
         $gateways[] = 'MoneySpace\Payments\MNS_Payment_Gateway_QR';
         $gateways[] = 'MoneySpace\Payments\MNS_Payment_Gateway_INSTALLMENT';
         $gateways[] = 'MoneySpace\Payments\MNS_Payment_Gateway_TMW';
-        $gateways[] = 'MoneySpace\Payments\MNS_Payment_Gateway_Test';
         return $gateways;
     }
 

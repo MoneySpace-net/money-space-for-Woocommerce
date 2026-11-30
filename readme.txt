@@ -1,11 +1,11 @@
 === Money Space ===
 Contributors: moneyspace
 Tags: woocommerce, moneyspace, payment gateway, credit card, installment
-Requires at least: 4.9
+Requires at least: 6.2
 Tested up to: 7.0
 Stable tag: 3.2.0
 Requires PHP: 7.4
-Requires WordPress: 4.9
+Requires WordPress: 6.2
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -81,9 +81,14 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 * Improve: Debug log now stores only the order ID, amount and API status; existing entries are cleared on update and new entries are removed after 30 days
 * Improve: The QR PromptPay countdown uses the exact expiry time on the customer's device clock, in any time zone
 * Improve: Browsers load the updated checkout stylesheet after a plugin update
+* Improve: The order-received page no longer calls the MoneySpace API (it sent two requests with an empty order ID for every order, whatever the payment method)
+* Improve: Deleting the plugin removes its debug log table and scheduled events; settings and credentials are kept
+* Improve: Files removed or renamed in this release are deleted after the update, also when the new files are copied over the old plugin folder
 * Compatibility: QR cancel route reads order data through WooCommerce order APIs (HPOS)
 * Compatibility: Declares support for WooCommerce High-Performance Order Storage (HPOS) and Cart/Checkout Blocks, and lists WooCommerce as a required plugin
+* Compatibility: Requires WordPress 6.2 or later, as WooCommerce 8.0 does
 * Dev: Plugin files renamed to follow WordPress file naming conventions
+* Dev: Removed the registration of a payment gateway class that no longer exists
 * Fix: Monthly installments keep the selected bank and term on stores using HPOS (High-Performance Order Storage)
 * Fix: QR PromptPay checks the length of the newly entered message to the merchant and saves it correctly on HPOS stores
 * Fix: QR PromptPay gateway was reading its "order status after payment" and template settings from the Card gateway's settings instead of its own
