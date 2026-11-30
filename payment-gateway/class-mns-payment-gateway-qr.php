@@ -14,6 +14,8 @@ use DateTime;
 
 class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
 {
+    use MNS_Payment_Gateway_Common;
+
     public $domain;
     public $instructions;
 
@@ -37,11 +39,10 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
         add_action('woocommerce_update_options_payment_gateways_' . $this->id, array($this, 'process_admin_options'));
         add_action('woocommerce_thankyou_' . $this->id, array($this, 'thankyou_page'));
         add_action('woocommerce_receipt_' . $this->id, array($this, 'paymentgateway_form'), 10, 1);
-        add_filter('woocommerce_thankyou_order_received_text', array($this, 'avia_thank_you_qr'), 10, 2);
 
     }
 
-    public function create_payment_transaction($order_id, $ms_body, $ms_template_payment, $gateways, $payment_gateway_qr) {
+    public function create_payment_transaction($order_id, $ms_body, $gateways, $payment_gateway_qr) {
 
         $tz = 'Asia/Bangkok';
         $dt = new DateTime("now", new DateTimeZone($tz));
@@ -54,8 +55,7 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
 
         if (is_wp_error($response)) {
             if (defined('WP_DEBUG') && WP_DEBUG) {
-                $log_body = function_exists('moneyspace_filter_sensitive_data') ? moneyspace_filter_sensitive_data($ms_body) : $ms_body;
-                (new Mslogs())->insert($response->get_error_message(), 3, 'Create Transaction QR (HTTP error)', $dt->format("Y-m-d H:i:s"), json_encode($log_body));
+                moneyspace_log_api_result( 3, 'Create Transaction QR (HTTP error)', $order_id, $ms_body['amount'] ?? '', $response->get_error_message() );
             }
             wc_add_notice(MONEYSPACE_NOTICE_ERROR_SETUP, 'error');
             return;
@@ -63,8 +63,7 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
 
         $body = wp_remote_retrieve_body($response);
         if (defined('WP_DEBUG') && WP_DEBUG) {
-            $log_body = function_exists('moneyspace_filter_sensitive_data') ? moneyspace_filter_sensitive_data($ms_body) : $ms_body;
-            (new Mslogs())->insert($body, 3, 'Create Transaction QR', $dt->format("Y-m-d H:i:s"), json_encode($log_body));
+            moneyspace_log_api_result( 3, 'Create Transaction QR', $order_id, $ms_body['amount'] ?? '', moneyspace_api_status_from_body( $body ) );
         }
 
         $data_status = json_decode($body);
@@ -101,7 +100,7 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
         $items = $order->get_items();
 
         $template = $payment_gateway_qr->settings['template'] ?? 'template_1';
-        $chooseTemplate = $template == 'template_1' ? 'mns_tpl_qrnone_1': 'mns_tpl_qrnone_2';
+        $chooseTemplate = $template == 'template_1' ? 'mns-tpl-qrnone-1': 'mns-tpl-qrnone-2';
         
         load_template( plugin_dir_path( __DIR__ ).'templates/qrnone/'.$chooseTemplate.'.php', false, array(
             'order_id' => $order_id,
@@ -129,6 +128,14 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
                 'description' => __('This controls the title which the user sees during checkout.', 'money-space'),
                 'default' => __('QR Code PromptPay', 'money-space'),
                 'desc_tip' => true,
+            ),
+            'moneyspace_global_settings_link' => array(
+                'title' => sprintf(
+                    MONEYSPACE_GLOBAL_SETTINGS_LINK_NOTICE,
+                    '<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=moneyspace' ) ) . '">',
+                    '</a>'
+                ),
+                'type' => 'title'
             ),
             'order_status_if_success' => array(
                 'title' => MONEYSPACE_FORM_FIELD_SET_ORDER_STATUS,
@@ -185,13 +192,6 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
         );
     }
 
-    public function thankyou_page()
-    {
-        if ($this->instructions) {
-            echo wp_kses_post(wpautop(wptexturize($this->instructions)));
-        }
-    }
-
     public function payment_fields()
     {
         if ($description = $this->get_description()) {
@@ -207,13 +207,11 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
      */
     public function process_payment($order_id)
     {
-        $moneyspace_special_instructions_to_merchant = get_post_meta($order_id, 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT', true);
         // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verification handled by WooCommerce checkout process
         $message_qr = sanitize_text_field(wp_unslash($_POST["message_qr"] ?? ''));
-        if (strlen($moneyspace_special_instructions_to_merchant) <= 150) {
+        // Check the message the customer just entered (not a value saved earlier).
+        if (strlen($message_qr) <= 150) {
             if (get_woocommerce_currency() == "THB") {
-                update_post_meta($order_id, 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT', $message_qr);
-                delete_post_meta($order_id, 'MONEYSPACE_TRANSACTION');
                 $order = wc_get_order($order_id);
                 if (!$order) {
                     return array(
@@ -221,6 +219,8 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
                         'messages' => MONEYSPACE_NOTICE_ERROR_CONTINUE
                     );
                 }
+                // Read back on the QR page: stored through the order API (HPOS).
+                $order->update_meta_data('MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT', $message_qr);
                 $order->update_meta_data('MONEYSPACE_PAYMENT_TYPE', 'Qrnone');
                 $order->delete_meta_data('MONEYSPACE_TRANSACTION');
                 $order->save();
@@ -250,20 +250,19 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
         $order = wc_get_order($order_id);
         $order_amount = $order->get_total();
 
-        $payment_gateway_id = MONEYSPACE_ID;
         $payment_gateway_qr_id = MONEYSPACE_ID_QRPROM;
 
         $payment_gateways = WC_Payment_Gateways::instance();
 
-        $payment_gateway = $payment_gateways->payment_gateways()[$payment_gateway_id];
         $payment_gateway_qr = $payment_gateways->payment_gateways()[$payment_gateway_qr_id];
 
         $gateways = WC()->payment_gateways->get_available_payment_gateways();
-        $moneyspace_order_select = $payment_gateway->settings['order_status_if_success'];
-        $moneyspace_secret_id = $payment_gateway->settings['secret_id'];
-        $moneyspace_secret_key = $payment_gateway->settings['secret_key'];
-        $moneyspace_template_payment = $payment_gateway->settings['ms_template_payment'];
-        $moneyspace_special_instructions_to_merchant = get_post_meta($order_id, 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT', true);
+        // Use the QR gateway's own setting, not the Card gateway's - each gateway
+        // has an independent "order status if success" dropdown.
+        $moneyspace_order_select = $payment_gateway_qr->settings['order_status_if_success'];
+        $moneyspace_secret_id = moneyspace_get_secret_id();
+        $moneyspace_secret_key = moneyspace_get_secret_key();
+        $moneyspace_special_instructions_to_merchant = moneyspace_get_order_meta($order, 'MONEYSPACE_SPECIAL_INSTRUCTIONS_TO_MERCHANT');
 
         $moneyspace_time = $dt->format("YmdHis"); // date("YmdHis");
 
@@ -285,23 +284,9 @@ class MNS_Payment_Gateway_QR extends WC_Payment_Gateway
         $body_post = moneyspace_set_body($order_id, $order, $gateways, $order_amount, $items_msg, $moneyspace_special_instructions_to_merchant, $moneyspace_fee, $moneyspace_time);
         $moneyspace_body = moneyspace_set_req_message($moneyspace_secret_id, $moneyspace_secret_key, $body_post, "qrnone", $return_url);
         unset($moneyspace_body["agreement"]);
-        return $this->create_payment_transaction($order_id, $moneyspace_body, $moneyspace_template_payment, $gateways, $payment_gateway_qr);
+        return $this->create_payment_transaction($order_id, $moneyspace_body, $gateways, $payment_gateway_qr);
     }
 
-    protected function _process_external_payment($order)
-    {
-        // Redirect to payment page, where payment form will be printed
-        return array(
-            'result' => 'success',
-            'redirect' => $order->get_checkout_payment_url(true)
-        );
-    }
-
-    public function avia_thank_you_qr($thank_you_text, $order)
-    {
-        moneyspace_update_order_status($order);
-        return $thank_you_text;
-    }
 }
 
 

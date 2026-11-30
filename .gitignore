@@ -52,3 +52,6 @@ assets/js/frontend/*.js
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Smoke test output
+/tests/smoke/.out/

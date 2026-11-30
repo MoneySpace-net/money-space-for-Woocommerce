@@ -94,27 +94,11 @@ define('MONEYSPACE_INS_MESSAGE_WARNING', 'The amount of balance must be 3,000.01
 define('MONEYSPACE_ADMIN_SETTING_CC_DESC', 'Description Credit Card Pay');
 define('MONEYSPACE_ADMIN_SETTING_STATUS_AFTER_PAY', "Status After Pay <br> 'Pending payment', <br>'Processing', <br>'On hold', <br>'Completed', <br>'Cancelled', <br>'Refunded', <br>'Failed'");
 
-define('MONEYSPACE_CC_NAME', 'Card Holder');
-define('MONEYSPACE_CC_NO', 'Card Number');
-define('MONEYSPACE_CC_EXP', 'Exp Date');
-define('MONEYSPACE_CC_EXP_MONTH', 'Exp Month');
-define('MONEYSPACE_CC_EXP_YEAR', 'Exp Year');
-define('MONEYSPACE_CC_CVV', 'CVV');
-define('MONEYSPACE_CC_REMEMBER', 'Save my card details securely for future payment');
-
 define('MONEYSPACE_MONTH', 'Month');
 define('MONEYSPACE_YEAR', 'Year');
 define('MONEYSPACE_BAHT', 'Baht');
 define('MONEYSPACE_INS', 'Installments');
 
-
-define('MONEYSPACE_CC_WARN_CC_NO_1', 'Please fill in Card Number');
-define('MONEYSPACE_CC_WARN_CC_NO_2', 'Please check your Card Number');
-define('MONEYSPACE_CC_WARN_CC_NAME', 'Please fill in Card Holder');
-define('MONEYSPACE_CC_WARN_CC_EXP_MONTH', 'Please fill in Exp Month');
-define('MONEYSPACE_CC_WARN_CC_EXP_YEAR', 'Please fill in Card Exp Year');
-define('MONEYSPACE_CC_WARN_CVV_1', 'Please fill in CVV');
-define('MONEYSPACE_CC_WARN_CVV_2', 'Please check CVV');
 
 define('MONEYSPACE_CC_INS_TITLE', 'Credit Card Bank for installment');
 define('MONEYSPACE_CC_INS_MONTH', 'Select month for installment');
@@ -127,3 +111,42 @@ define('MONEYSPACE_ORDER_STATUS_COMPLETED', 'Completed');
 
 define('MONEYSPACE_FORM_FIELD_AUTO_CHECK_QR_RESULT_TIME', 'Set auto check QR Code Result time');
 define('MONEYSPACE_FORM_FIELD_SECONDS', 'Seconds');
+
+define('MONEYSPACE_DESCRIPTION_TMW', 'Pay with TrueMoney Wallet. Enter your registered TrueMoney Wallet phone number to receive an OTP and complete the payment.');
+define('MONEYSPACE_TYPE_PAYMENT_TMW', 'TrueMoney Wallet');
+define('MONEYSPACE_PAY_TMW', 'TrueMoney Wallet');
+define('MONEYSPACE_TMW_PHONE_LABEL', 'TrueMoney Wallet phone number');
+define('MONEYSPACE_TMW_NOTICE_PHONE_INVALID', 'Please enter a valid 10-digit TrueMoney Wallet phone number');
+define('MONEYSPACE_TMW_OTP_TITLE', 'Confirm your TrueMoney Wallet payment');
+define('MONEYSPACE_TMW_OTP_SENT', 'An OTP has been sent to your TrueMoney Wallet registered phone number.');
+define('MONEYSPACE_TMW_OTP_SENT_TO', 'An OTP has been sent to %s.');
+define('MONEYSPACE_TMW_OTP_SENT_AT', 'Latest OTP sent at %s');
+define('MONEYSPACE_TMW_OTP_LABEL', 'OTP code');
+define('MONEYSPACE_TMW_OTP_CONFIRM', 'Confirm Payment');
+define('MONEYSPACE_TMW_OTP_RESEND', 'Resend OTP');
+define('MONEYSPACE_TMW_OTP_RESTART', 'Start payment again');
+define('MONEYSPACE_TMW_OTP_EMPTY', 'Please enter the OTP.');
+define('MONEYSPACE_TMW_OTP_INVALID_FORMAT', 'Please enter a valid OTP.');
+define('MONEYSPACE_TMW_OTP_INVALID', 'Invalid OTP, please try again.');
+define('MONEYSPACE_TMW_OTP_WRONG', 'Incorrect OTP. Press "Resend OTP" to get a new code, then enter the new code.');
+define('MONEYSPACE_TMW_OTP_RESENT', 'A new OTP has been sent.');
+define('MONEYSPACE_TMW_OTP_RESEND_FAILED', 'Could not send the OTP.');
+define('MONEYSPACE_TMW_OTP_RESEND_WAIT', 'Please wait %d seconds before requesting a new OTP.');
+define('MONEYSPACE_TMW_OTP_LIMIT', 'You have reached the OTP limit for this payment. Please start the payment again.');
+define('MONEYSPACE_TMW_OTP_EXPIRED', 'This OTP has expired. Please start the payment again.');
+define('MONEYSPACE_TMW_OTP_CONFIRMED', 'Payment confirmed, redirecting...');
+define('MONEYSPACE_TMW_OTP_NETWORK', 'Network error, please try again.');
+define('MONEYSPACE_TMW_OTP_NOT_CONFIRMED', 'Payment could not be confirmed. Please contact the store.');
+define('MONEYSPACE_TMW_ALREADY_PAID', 'This order has already been paid.');
+define('MONEYSPACE_TMW_ORDER_CLOSED', 'This order can no longer be paid.');
+define('MONEYSPACE_CANCEL_ORDER', 'Cancel order');
+define('MONEYSPACE_CANCEL_ORDER_CONFIRM', 'Cancel this order?');
+define('MONEYSPACE_CANCEL_ORDER_FAILED', 'We could not cancel your order right now. Please try again or contact the store.');
+define('MONEYSPACE_TMW_VIEW_ORDER', 'View order');
+define('MONEYSPACE_TMW_CHECK_LATER', 'We could not check your previous payment attempt. Please reload this page in a moment.');
+
+define('MONEYSPACE_GLOBAL_SETTINGS_DESC', 'Your Secret ID and Secret Key are shared by every MoneySpace payment method below (Card, QR PromptPay, Monthly Installments, TrueMoney Wallet) - configure them once here.');
+define('MONEYSPACE_GLOBAL_SECRET_SHARED_DESC', 'Shared across all MoneySpace payment methods.');
+define('MONEYSPACE_GLOBAL_SETTINGS_LINK_NOTICE', 'Secret ID and Secret Key have moved to a shared %1$sMoneySpace settings%2$s tab, used by every MoneySpace payment method.');
+define('MONEYSPACE_GLOBAL_TEST_MODE_LABEL', 'Enable test mode');
+define('MONEYSPACE_GLOBAL_TEST_MODE_DESC', 'Use the MoneySpace sandbox environment. Currently only applies to TrueMoney Wallet - Card, QR PromptPay, and Monthly Installments always use production.');

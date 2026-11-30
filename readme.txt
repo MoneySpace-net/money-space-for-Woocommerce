@@ -1,11 +1,11 @@
 === Money Space ===
 Contributors: moneyspace
 Tags: woocommerce, moneyspace, payment gateway, credit card, installment
-Requires at least: 4.9
+Requires at least: 6.2
 Tested up to: 7.0
-Stable tag: 3.1.4
+Stable tag: 3.2.0
 Requires PHP: 7.4
-Requires WordPress: 4.9
+Requires WordPress: 6.2
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -61,11 +61,51 @@ Yes! In Live Mode, an SSL certificate must be installed on your site to use Mone
 3. Pay with a saved payment method, a new card, and allow customers to save the payment card for future transactions.
 
 == Changelog ==
+
+= 3.2.0 - 2026-11-30 =
+
+* Add: New TrueMoney Wallet (TMW) payment method via the MoneySpace Direct Payment API v2, with classic checkout, WooCommerce Blocks checkout, and in-page OTP confirmation
+* Add: TrueMoney Wallet transactions are voided automatically if an order is cancelled before the customer completes OTP confirmation, so dangling transactions don't linger on MoneySpace's side
+* Add: Optional sandbox/test mode for TrueMoney Wallet, configurable from the shared MoneySpace settings tab
+* Add: TrueMoney Wallet OTP step shows the masked phone number and the time of the latest OTP, and tells the customer to request a new code after a wrong OTP (Thai and English)
+* Add: Reloading the TrueMoney Wallet payment page keeps the OTP already sent instead of sending a new one; a "Start payment again" button starts a new OTP session when the current one can no longer be used
+* Add: TrueMoney Wallet payments that MoneySpace is still processing are checked again in the background, and MoneySpace is asked before an unpaid TrueMoney Wallet order is cancelled or its transaction is voided
+* Add: "Cancel order" button on the QR PromptPay and TrueMoney Wallet payment pages; MoneySpace is asked first, so a payment made just before is completed instead of cancelled
+* Add: The TrueMoney Wallet OTP page notices when the order is paid or cancelled in the meantime and takes the customer to the right page
+* Improve: Secret ID and Secret Key are now configured once in a shared "MoneySpace" settings tab, used by every payment method (Card, QR PromptPay, Monthly Installments, TrueMoney Wallet) instead of only living on the Card gateway's own settings
+* Improve: Existing Secret ID/Secret Key values are migrated automatically to the new shared location - no reconfiguration needed
+* Improve: Added a show/hide toggle for the Secret Key field on the new settings tab
+* Improve: Reduced duplicated code across all four payment gateway classes
+* Improve: Stricter request validation on the QR payment cancel route and the diagnostics page
+* Improve: The payment return page only updates orders that are still awaiting payment, and no longer marks an order as failed when the payment status check cannot be completed
+* Improve: Debug log now stores only the order ID, amount and API status; existing entries are cleared on update and new entries are removed after 30 days
+* Improve: The QR PromptPay countdown uses the exact expiry time on the customer's device clock, in any time zone
+* Improve: Browsers load the updated checkout stylesheet after a plugin update
+* Improve: The order-received page no longer calls the MoneySpace API (it sent two requests with an empty order ID for every order, whatever the payment method)
+* Improve: Deleting the plugin removes its debug log table and scheduled events; settings and credentials are kept
+* Improve: Files removed or renamed in this release are deleted after the update, also when the new files are copied over the old plugin folder
+* Compatibility: QR cancel route reads order data through WooCommerce order APIs (HPOS)
+* Compatibility: Declares support for WooCommerce High-Performance Order Storage (HPOS) and Cart/Checkout Blocks, and lists WooCommerce as a required plugin
+* Compatibility: Requires WordPress 6.2 or later, as WooCommerce 8.0 does
+* Dev: Plugin files renamed to follow WordPress file naming conventions
+* Dev: Removed the registration of a payment gateway class that no longer exists
+* Fix: Monthly installments keep the selected bank and term on stores using HPOS (High-Performance Order Storage)
+* Fix: QR PromptPay checks the length of the newly entered message to the merchant and saves it correctly on HPOS stores
+* Fix: QR PromptPay gateway was reading its "order status after payment" and template settings from the Card gateway's settings instead of its own
+* Fix: QR PromptPay orders could get stuck "pending" even after a successful payment, because status confirmation relied on an unreliable request the site made to itself; it's now confirmed directly and reliably
+* Fix: The QR PromptPay page kept counting down and checking the payment after MoneySpace had cancelled the transaction; the order is now cancelled and the page stops
+* Fix: Customers whose QR PromptPay order was cancelled saw the order-received page, or the cart with no message; they now see the cart with "Your order was cancelled." (including the Cart block)
+* Fix: TrueMoney Wallet OTP confirmation and resend are refused once the order no longer awaits payment
+* Security: Removed TMW API request/response diagnostic logging from production payment flows
+* Security: Removed unused legacy code (an orphaned script and related translation strings) that could collect raw credit card numbers/CVV directly in a form - not used by the live checkout flow, removed to reduce PCI compliance scope
+
 = 3.1.4 - 2026-10-31 =
+
 * Fix: QR payment polling now sends successful payments through the browser return handler instead of a failing server-side localhost request
 * Fix: Preserve the CheckOrderID status-check flow and response format on the payment return route
 * Improve: Use WooCommerce order metadata APIs for transaction and payment-type metadata used by payment status handling
 * Security: Verify webhook signatures before changing order status and ignore duplicate callbacks for paid orders
+
 
 = 3.1.3 - 2026-06-01 =
 

@@ -8,8 +8,13 @@
   padding: 0 !important;
 }
 
-.wc_payment_method > label > img {
+.wc_payment_method label img,
+.wc_payment_methods img,
+ul.payment_methods img {
   height: 2em !important;
+  width: auto !important;
+  max-width: 2em !important;
+  vertical-align: middle !important;
 }
 
 /* input[type=text] {
@@ -214,4 +219,47 @@ hr {
   margin-right: 40%;
   margin-top: 50%;
   height: 100px;
+}
+
+/* TrueMoney Wallet OTP step: Confirm, Resend and Cancel on one row. */
+.moneyspace-tmw-otp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.moneyspace-tmw-otp-actions .button {
+  margin: 0;
+}
+
+.moneyspace-tmw-otp-actions .moneyspace-cancel-order {
+  margin-left: auto;
+}
+
+/* "Cancel order" (OTP and QR pages): secondary, red outline, so it does not
+   look like the payment action. Body prefix to win over theme button styles. */
+body .button.moneyspace-cancel-order,
+body button.button.moneyspace-cancel-order {
+  background: transparent;
+  color: #b32d2e;
+  border: 1px solid #b32d2e;
+  box-shadow: none;
+}
+
+body .button.moneyspace-cancel-order:hover,
+body .button.moneyspace-cancel-order:focus,
+body button.button.moneyspace-cancel-order:hover,
+body button.button.moneyspace-cancel-order:focus {
+  background: #b32d2e;
+  color: #fff;
+  border-color: #b32d2e;
+}
+
+body .button.moneyspace-cancel-order:disabled,
+body button.button.moneyspace-cancel-order:disabled {
+  background: transparent;
+  color: #b32d2e;
+  opacity: 0.5;
+  cursor: default;
 }

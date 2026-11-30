@@ -15,6 +15,8 @@ use Exception;
  */
 class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
 
+    use MNS_Payment_Gateway_Common;
+
     public $domain;
     public $instructions;
     private $logger;
@@ -90,6 +92,14 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
                 'description' => __('This controls the title which the user sees during checkout.', 'money-space'),
                 'default' => MONEYSPACE_PAY_INS,
                 'desc_tip' => true,
+            ),
+            'moneyspace_global_settings_link' => array(
+                'title' => sprintf(
+                    MONEYSPACE_GLOBAL_SETTINGS_LINK_NOTICE,
+                    '<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=moneyspace' ) ) . '">',
+                    '</a>'
+                ),
+                'type' => 'title'
             ),
             'order_status_if_success' => array(
                 'title' => MONEYSPACE_FORM_FIELD_SET_ORDER_STATUS,
@@ -173,13 +183,6 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
                 'default' => 'yes'
             ),
         );
-    }
-
-    public function thankyou_page()
-    {
-        if ($this->instructions) {
-            echo wp_kses_post(wpautop(wptexturize($this->instructions)));
-        }
     }
 
     public function payment_fields()
@@ -479,7 +482,7 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
         }
 
         // Handle installment payment data safely
-        update_post_meta($order_id, 'moneyspace_special_instructions_to_merchant', $message_card);
+        $order->update_meta_data('moneyspace_special_instructions_to_merchant', $message_card);
 
         if (!is_user_logged_in() && !$is_error) {
             wc_add_notice("Please login !", 'error');
@@ -507,11 +510,10 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
         }
 
         if(!$is_error) {
-            delete_post_meta($order_id, 'MONEYSPACE_TRANSACTION');
-            delete_post_meta($order_id, 'MONEYSPACE_QR_URL');
+            $order->delete_meta_data('MONEYSPACE_TRANSACTION');
+            $order->delete_meta_data('MONEYSPACE_QR_URL');
             $order->update_meta_data('MONEYSPACE_PAYMENT_TYPE', 'Installment');
-            $order->save_meta_data();
-            update_post_meta($order_id, 'MONEYSPACE_INSTALLMENT_BANK', $selectbank);
+            $order->update_meta_data('MONEYSPACE_INSTALLMENT_BANK', $selectbank);
             $endterm = "";
             $bankType = $selectbank;
             
@@ -527,8 +529,10 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
                 $endterm = $fcy_permonths;
             }
 
-            update_post_meta($order_id, 'MONEYSPACE_INSTALLMENT_BANK_TYPE', $bankType);
-            update_post_meta($order_id, 'MONEYSPACE_INSTALLMENT_MONTHS', $endterm);
+            // Read back on the payment page: stored through the order API (HPOS).
+            $order->update_meta_data('MONEYSPACE_INSTALLMENT_BANK_TYPE', $bankType);
+            $order->update_meta_data('MONEYSPACE_INSTALLMENT_MONTHS', $endterm);
+            $order->save();
             return $this->_process_external_payment($order); // go to paymentgateway_form
         } else {
             return array(
@@ -548,9 +552,8 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
         $ms_fee = ($fee_opt === 'customer') ? ('ex'.'clude') : ('inc'.'lude');
         $agreement_setting = $payment_gateway->settings['agreement_setting']; 
 
-        $moneyspace_gw = $payment_gateways->payment_gateways()[MONEYSPACE_ID];
-        $ms_secret_id = $moneyspace_gw->settings['secret_id'];
-        $ms_secret_key = $moneyspace_gw->settings['secret_key'];
+        $ms_secret_id = moneyspace_get_secret_id();
+        $ms_secret_key = moneyspace_get_secret_key();
         $ms_time = gmdate("YmdHis");
         $order = wc_get_order($order_id);
         $items = $order->get_items();
@@ -571,8 +574,8 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
             return;
         }
 
-        $bankType = get_post_meta( $order_id, 'MONEYSPACE_INSTALLMENT_BANK_TYPE', true);
-        $endTerm = get_post_meta( $order_id, 'MONEYSPACE_INSTALLMENT_MONTHS', true);
+        $bankType = moneyspace_get_order_meta($order, 'MONEYSPACE_INSTALLMENT_BANK_TYPE');
+        $endTerm = moneyspace_get_order_meta($order, 'MONEYSPACE_INSTALLMENT_MONTHS');
         $payment_data = array("secret_id" => $ms_secret_id
         , "secret_key" => $ms_secret_key
         , "firstname" => $order->get_billing_first_name()
@@ -602,8 +605,7 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
         );
         
         if (is_wp_error($response)) {
-            $log_body = function_exists('moneyspace_filter_sensitive_data') ? moneyspace_filter_sensitive_data($payment_data) : $payment_data;
-            (new Mslogs())->insert($response->get_error_message(), 4, 'Create Transaction Installment (HTTP error)', gmdate("Y-m-d H:i:s"), json_encode($log_body));
+            moneyspace_log_api_result( 4, 'Create Transaction Installment (HTTP error)', $order_id, $payment_data['amount'], $response->get_error_message() );
             wc_add_notice(json_encode($response), 'error');
             return;
         }
@@ -611,8 +613,7 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
         $body = wp_remote_retrieve_body($response);
         $http_code = wp_remote_retrieve_response_code($response);
         
-        $log_body = function_exists('moneyspace_filter_sensitive_data') ? moneyspace_filter_sensitive_data($payment_data) : $payment_data;
-        (new Mslogs())->insert($body, 4, 'Create Transaction Installment', gmdate("Y-m-d H:i:s"), json_encode($log_body));
+        moneyspace_log_api_result( 4, 'Create Transaction Installment', $order_id, $payment_data['amount'], moneyspace_api_status_from_body( $body ) );
 
         $json_tranId_status = json_decode($body);
                                     
@@ -630,12 +631,11 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
         // Save the transaction order ID for payment status checking
         $order->update_meta_data('MONEYSPACE_TRANSACTION_ORDERID', $payment_data['order_id']);
         $order->update_meta_data('MONEYSPACE_TRANSACTION', $tranId);
-        $order->save_meta_data();
-        
         // Save the payment link for pending payments
         if (!empty($linkPayment)) {
-            update_post_meta($order_id, 'MONEYSPACE_PAYMENT_LINK', $linkPayment);
+            $order->update_meta_data('MONEYSPACE_PAYMENT_LINK', $linkPayment);
         }
+        $order->save();
 
         $is_include = ($fee_opt !== 'customer');
         if ($is_include){
@@ -715,15 +715,4 @@ class MNS_Payment_Gateway_INSTALLMENT extends WC_Payment_Gateway {
     public function getTime() {
         return gmdate("YmdHis");
     }
-    
-    protected function _process_external_payment($order) {
-        // Redirect to payment page, where payment form will be printed
-        return array(
-            'result' => 'success',
-            'redirect' => $order->get_checkout_payment_url(true)
-        );
-    }
-
-
-	
 }
